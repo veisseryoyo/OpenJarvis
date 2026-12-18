@@ -1,21 +1,23 @@
 manifestVersion: '2.0.0'
 id: 'yoyo-openjarvis-groq'
-name: OpenJarvis Groq
+name: OpenJarvis
 category: ai
-version: '0.3.0'
-tagline: Talk to Jarvis with Groq, keep notes on Umbrel
-summary: The original OpenJarvis interface with Groq voice calls and server-side notes.
+version: '0.5.0'
+tagline: Choose your AI provider and talk with Jarvis
+summary: The original OpenJarvis interface with English voice and local notes.
 description: >-
-  Talk with Jarvis in the original OpenJarvis interface on Umbrel. The Groq account owner
-  adds their own key in Settings over HTTPS. Voice and chat use Groq. Save and
-  manage memory notes on Umbrel. This app is separate from OpenJarvis Voice
-  and does not install any local model.
-releaseNotes: Keeps the original OpenJarvis interface and adds call-style voice and Umbrel-side memory with recall and forget controls.
+  Talk to Jarvis in the original OpenJarvis interface. Choose your AI provider
+  in Settings and add your own API key over HTTPS. OpenRouter is free-only.
+  Use a compatible speech-to-text provider for English calls or optional free
+  Fish Audio to read replies aloud. Save notes on Umbrel and optionally control
+  approved Home Assistant lights after confirmation. This app is separate from
+  OpenJarvis Voice and does not download local models.
+releaseNotes: Adds AI provider selection, free-only OpenRouter chat and optional Fish Audio replies with an editable voice ID.
 requiresHttps: true
 port: 8198
 path: ''
 dependencies: []
-icon: https://raw.githubusercontent.com/veisseryoyo/OpenJarvis/umbrel-groq/frontend/public/pwa-512x512.png
+icon: https://raw.githubusercontent.com/veisseryoyo/OpenJarvis/3b8cb66f630893f3d91d48917440c9c4d9a90559/frontend/public/pwa-512x512.png
 gallery: []
 website: https://open-jarvis.github.io/OpenJarvis/
 support: https://github.com/veisseryoyo/OpenJarvis

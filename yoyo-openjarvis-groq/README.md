@@ -1,10 +1,34 @@
-# OpenJarvis Groq for Umbrel
+# OpenJarvis for Umbrel
 
-This tile is separate from OpenJarvis Voice. It runs the original OpenJarvis web interface with voice controls without installing Ollama or downloading a local model. The prebuilt image uses its own `openjarvis-groq-*` tag, separate from Family Hub and Voice.
+This edition keeps the original OpenJarvis web interface and adds cloud provider Settings, turn-based voice calls, local memory and optional Home Assistant lights. It does not install Ollama or download local models. The regular upstream build is unchanged.
 
-1. Open OpenJarvis Groq from the Umbrel dashboard over trusted HTTPS. Keep Umbrel app login on.
-2. The Groq account owner opens **Settings** and selects **Verify & save** with their own key. Do not put the key in this repository, in chat, or in the Compose file.
-3. Select **Start call**, allow the microphone, and speak. A pause sends the turn. **End call** releases the microphone. English and Saudi Arabic replies can be spoken by Groq. Hebrew replies use an installed offline voice when available, otherwise show as text. Groq receives voice clips, chats, and relevant notes when you enable Recall; quotas and billing belong to the account.
-4. **Memory** lets you save and forget notes on Umbrel. Recall is off when the app opens. The `groq_settings` Docker volume stores the key and notes; keep it private. Recordings and session transcripts are not saved by the app.
+## Set up AI and English voice
 
-Keep the app on the home network. Do not disable Umbrel app authentication, forward ports, or add public tunnels. The icon is from the OpenJarvis project; its source license is included.
+1. Open the app through Umbrel over trusted HTTPS. Keep Umbrel app authentication on and do not forward the app port outside your home network.
+2. In **Settings → AI provider**, select Groq, OpenAI, Gemini, OpenRouter or a trusted OpenAI-compatible HTTPS endpoint. Enter the provider account owner's API key, select the model and choose **Check model & save**. This checks the model catalog without sending prompts. Your first request checks whether the key can run that model. No key is needed to install the app or manage local memory.
+3. Select **Start call** for a provider with compatible speech-to-text. Allow microphone access for this site. Speak, then pause to send. **Finish turn** sends a detected utterance early, **Interrupt** skips spoken output, and **End call** stops the microphone and output. Leaving Chat or switching tabs ends the call.
+4. For optional spoken replies, add your own key in **Settings → Fish Audio (free spoken replies)**. Fish Audio uses only its native `s3-pro-free` model, subject to fair-use limits. It can read typed replies even when the chat provider has no microphone support. Fish does not transcribe audio for this app. Paste an optional Fish Audio voice ID into Settings on Umbrel and leave it out of public files. The first playback checks access to the key and voice. If the voice cannot be used, the reply remains available as text.
+
+Only OpenRouter's `openrouter/free` router or `:free` chat model IDs are available for the OpenRouter preset. It does not fall back to paid models or send OpenRouter audio requests. Gemini's compatible path is chat-only here. Other presets and custom endpoints can charge the account; the app asks you to acknowledge that before saving. A provider that supports speech-to-text can use its supported text-to-speech route, Fish, or an installed offline English voice. Without any of those, replies show as text.
+
+## Memory and privacy
+
+The selected chat provider receives chat and, when configured, microphone recordings or reply text for voice. If Fish Audio is enabled, it receives just the text it is asked to speak. Provider keys and manually saved notes stay in the app's Umbrel volume. The browser does not persist chat, audio, transcripts or API keys. Switching providers clears the current browser session. **Recall** is opt-in each time and sends up to three matching notes to the selected chat provider on later turns. **Forget** deletes a note from Umbrel, not any copy already sent to a provider. Removing a key from Settings does not revoke it with the provider.
+
+## Optional Home Assistant lights
+
+Use **Settings → Home Assistant**. The Home Assistant owner creates a dedicated, local-only, **non-admin** user and generates a long-lived access token in that user's Security profile. Standard Home Assistant tokens are not limited to individual entities. Keep the token private. The app verifies the token belongs to a non-admin user, stores it on Umbrel and keeps its own list of approved individual lights. HTTPS is preferred. Plain HTTP sends the token across the LAN without encryption and requires separate acknowledgment.
+
+Use a private IPv4 address or a reachable `.local` address. The app does not scan the network. Use **Connect and find lights**, then pick the individual lights to allow. Try `turn on kitchen lamp` with an exact approved name, then confirm the one light on screen. If you speak the request, your speech-to-text provider receives that recording, including any device names you say. The light match, confirmation and command travel directly between the local app and Home Assistant. The token and full device list do not go to the AI provider. Locks, doors, cameras, switches, scenes and light groups are not supported. Anyone signed in to this Umbrel app can confirm changes to approved lights.
+
+## Package checks
+
+```sh
+VITE_UMBREL_GROQ=1 npm --prefix frontend run build
+PYTHONPATH=src python -m pytest --noconftest tests/server/test_umbrel_{groq,home,provider}.py -o addopts=''
+docker build -f deploy/umbrel/Dockerfile -t openjarvis-umbrel-test .
+```
+
+The runtime does not publish a host port directly and needs no privileged account or host mount.
+
+This tile is separate from OpenJarvis Voice. Its prebuilt image has its own `openjarvis-groq-*` tag, separate from Family Hub and OpenJarvis Voice. Use the Umbrel-provided tile rather than building the image on the server.
