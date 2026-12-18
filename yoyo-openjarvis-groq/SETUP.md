@@ -1,0 +1,59 @@
+# Saved chats and optional Firebase
+
+## Default: Umbrel
+
+Open **Chat → Chat memory** and pin a note. Pinning a note saves its label and note, not the transcript. **Save chat history** previews how many current text messages will be saved and asks before turning saving on for this chat. New chats and reopened chats never save new turns until you enable it. **Memory → Saved chats** lets you view, resume and delete archives. Opening a preview is local to your browser. Continuing a saved transcript makes recent messages part of your next AI request, and including pinned notes is a separate choice. No audio recordings are saved. Deleting an archive removes the app's copy in the selected store, not previously sent AI requests or outside backups.
+
+## Optional: your own Firebase project
+
+Firebase stores saved chat titles, pinned notes and any text history you explicitly save in the owner account's Google Cloud Firestore database. It does not store global notes, AI keys, Fish credentials, Home Assistant tokens, audio, or unsaved chats. It needs Internet access and offers no offline cache in this app. Firestore uses project quotas and may incur costs if you enable billing; do not enable billing unless you choose to. Use a dedicated Firebase project for this app. Do not use a project with existing wide-open rules, and never use Firestore test mode for real chats.
+
+1. In your own Firebase Console, create a project or select a dedicated existing one. Register a **Web** app and keep its `projectId`, `apiKey` and `appId`. These are the app's public configuration values, not a service account credential. Do not download or paste an Admin SDK private key.
+2. Set up the default Firestore database in production mode. Choose your preferred region in Firebase before creating the database; saved chat data goes to that project. Under **Authentication → Sign-in method**, enable **Email/Password**; under **Users**, create your dedicated owner account and copy its UID. The Jarvis screen does not register accounts. Use this dedicated account's password, not your Google password.
+3. In **Firestore Database → Rules**, publish the following **for a dedicated project**. Replace `PASTE_THE_OWNER_UID` with the exact UID, not an email or a display name. If this project contains other apps, do not replace the whole ruleset. Use a separate project, since a broad overlapping `allow` could make these restrictions ineffective. Use the Rules simulator to check the exact owner can read, a different UID cannot, and an unauthenticated session cannot.
+
+```text
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function jarvisOwner(uid) {
+      return request.auth != null
+          && uid == 'PASTE_THE_OWNER_UID'
+          && request.auth.uid == uid;
+    }
+    function validChatId(chatId) {
+      return chatId.matches('^[a-z0-9-]{8,64}$');
+    }
+    function validHeader() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['title', 'revision', 'pin_count', 'message_count', 'saved_history', 'updated'])
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 80
+          && d.revision is int && d.revision > 0
+          && d.pin_count is int && d.pin_count >= 0 && d.pin_count <= 10
+          && d.message_count is int && d.message_count >= 0 && d.message_count <= 150
+          && d.saved_history is bool && d.updated is int;
+    }
+    function validBody() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['revision', 'payload'])
+          && d.revision is int && d.revision > 0
+          && d.payload is string && d.payload.size() <= 262144;
+    }
+    match /openjarvis/{uid}/chats/{chatId} {
+      allow get, delete: if jarvisOwner(uid) && validChatId(chatId);
+      allow list: if jarvisOwner(uid) && request.query.limit <= 100;
+      allow create, update: if jarvisOwner(uid) && validChatId(chatId) && validHeader();
+      match /content/current {
+        allow get, delete: if jarvisOwner(uid) && validChatId(chatId);
+        allow create, update: if jarvisOwner(uid) && validChatId(chatId) && validBody();
+      }
+    }
+  }
+}
+```
+
+4. Open Jarvis from trusted Umbrel HTTPS and go to **Settings → Chat memory storage → Set up optional Firebase**. Enter the Web configuration values and acknowledge the new storage destination. Reload, then sign in with the dedicated project account. The SDK holds auth in the current page session only, so a reload requires signing in again. Do not enter the credentials in chat or in the repository. An Internet, authentication, quota or rules error stops saving and does not redirect to local storage.
+5. Save and delete a harmless test note before storing a real chat. On another trusted device that can already open this Umbrel app, sign into the same Firebase project to view the same archives. If the NAS is rebuilt, enter the same project configuration and sign in as the same UID. Jarvis still needs a working Umbrel deployment to open the UI; this is cloud storage, not a cloud-hosted Jarvis server. It does not recover any old chats that were never saved there.
+6. Use **Settings → Chat memory storage → Use Umbrel storage instead** to disconnect the app. This doesn't delete Firebase data or copy it back. To remove cloud data, delete the saved chats while signed in to that project, before switching. Turning off history on a chat does not delete an old copy; use **Delete saved history** or delete the saved chat.
+
+References: [Firestore](https://firebase.google.com/docs/firestore), [Email/password sign-in](https://firebase.google.com/docs/auth/web/password-auth), [Authentication persistence](https://firebase.google.com/docs/auth/web/auth-state-persistence), [Security rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [Quotas](https://firebase.google.com/docs/firestore/quotas).

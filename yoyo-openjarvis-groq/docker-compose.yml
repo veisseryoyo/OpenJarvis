@@ -5,7 +5,7 @@ services:
       APP_PORT: '8080'
       PROXY_AUTH_ADD: 'true'
   web:
-    image: ghcr.io/veisseryoyo/family-hub:openjarvis-groq-0.5.0@sha256:be40ce1a77b8bc43de719ae21edec9ff949b150d93dafc529845167e328f2efd
+    image: ghcr.io/veisseryoyo/family-hub:openjarvis-groq-0.6.0@sha256:c70bb599e5578dc9a45874078205aee26cec8c78fdf4d487a844a4bed8ea0656
     init: true
     restart: on-failure
     stop_grace_period: 20s

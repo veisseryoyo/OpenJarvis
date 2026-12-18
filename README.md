@@ -1,9 +1,9 @@
 # Yoyo OpenJarvis Preview
 
-This temporary community store contains one app: **OpenJarvis**. It uses the original OpenJarvis interface and does not replace the Yoyo store or OpenJarvis Voice. The app pulls a prebuilt image and does not download any local model.
+This temporary community store contains one app: **OpenJarvis**. It uses the original OpenJarvis interface and does not replace the Yoyo store or OpenJarvis Voice. The app pulls a prebuilt image and does not download local models.
 
-Only install once Umbrel is healthy and has enough free disk space. Open the tile from Umbrel over trusted HTTPS. The initial check does not need credentials or a real light change: open Settings and confirm that no AI or Fish Audio key is saved and that Home Assistant is disconnected. Then save a harmless memory note, reload to check that it persisted, and delete it.
+Only install once Umbrel is healthy and has enough free disk space. In the Umbrel dashboard, open the tile over trusted HTTPS and check **Settings**. A fresh install has no saved AI or Fish Audio key, Home Assistant is disconnected and saved chats use Umbrel. Open **Chat → Chat memory**, pin a harmless note, and reload. In **Memory → Saved chats**, view the note, confirm no transcript was saved, and delete the saved chat. No cloud account or actual light change is needed for that check.
 
-For later use, choose an AI provider and add your own API key in Settings. OpenRouter only runs free chat models and doesn't support microphone calls in this app. If you want replies read aloud, add your Fish Audio key and, optionally, a voice ID in Settings on Umbrel. Fish uses only its free speech model. A voice ID isn't needed for installation. Keep app login on and don't expose the app beyond the home network.
+Chat history and faster calls are off by default. If you want Firebase for new saved chats, use your own project and follow the [Firebase setup and security rules](yoyo-openjarvis-groq/SETUP.md). Store switching does not copy saved data. OpenRouter only runs free chat models and doesn't take microphone input in this app. Fish Audio can read typed replies using only its free speech model. Keep app login on and do not expose the app beyond your home network.
 
-The source is on `umbrel-provider-choice`; this branch is the one-app preview store.
+The 0.6.0 source is on `umbrel-chat-memory`; this branch is the one-app preview store.

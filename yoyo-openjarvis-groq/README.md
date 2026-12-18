@@ -9,11 +9,13 @@ This edition keeps the original OpenJarvis web interface and adds cloud provider
 3. Select **Start call** for a provider with compatible speech-to-text. Allow microphone access for this site. Speak, then pause to send. **Finish turn** sends a detected utterance early, **Interrupt** skips spoken output, and **End call** stops the microphone and output. Leaving Chat or switching tabs ends the call.
 4. For optional spoken replies, add your own key in **Settings → Fish Audio (free spoken replies)**. Fish Audio uses only its native `s3-pro-free` model, subject to fair-use limits. It can read typed replies even when the chat provider has no microphone support. Fish does not transcribe audio for this app. Paste an optional Fish Audio voice ID into Settings on Umbrel and leave it out of public files. The first playback checks access to the key and voice. If the voice cannot be used, the reply remains available as text.
 
+The optional **Try faster turns for this session** switch in Settings ends the pause a little sooner and, with a compatible streaming provider and cloud speech route, starts the first complete sentence before the full reply finishes. It is off on every reload and can be turned off if it cuts in too soon. It does not add an OpenRouter microphone path or switch voice models.
+
 Only OpenRouter's `openrouter/free` router or `:free` chat model IDs are available for the OpenRouter preset. It does not fall back to paid models or send OpenRouter audio requests. Gemini's compatible path is chat-only here. Other presets and custom endpoints can charge the account; the app asks you to acknowledge that before saving. A provider that supports speech-to-text can use its supported text-to-speech route, Fish, or an installed offline English voice. Without any of those, replies show as text.
 
 ## Memory and privacy
 
-The selected chat provider receives chat and, when configured, microphone recordings or reply text for voice. If Fish Audio is enabled, it receives just the text it is asked to speak. Provider keys and manually saved notes stay in the app's Umbrel volume. The browser does not persist chat, audio, transcripts or API keys. Switching providers clears the current browser session. **Recall** is opt-in each time and sends up to three matching notes to the selected chat provider on later turns. **Forget** deletes a note from Umbrel, not any copy already sent to a provider. Removing a key from Settings does not revoke it with the provider.
+The selected chat provider receives chat and, when configured, microphone recordings or reply text for voice. If Fish Audio is enabled, it receives just the text it is asked to speak. Provider keys and manually saved notes stay in the app's Umbrel volume. The browser does not persist chat, audio, transcripts or API keys. [Optional chat memory](SETUP.md) saves only pinned notes or explicitly enabled text transcripts to Umbrel or an owner-configured Firebase project. Switching providers clears the current browser session. **Recall** is opt-in each time and sends up to three matching notes to the selected chat provider on later turns. **Forget** deletes a note from Umbrel, not any copy already sent to a provider. Removing a key from Settings does not revoke it with the provider.
 
 ## Optional Home Assistant lights
 
@@ -25,10 +27,10 @@ Use a private IPv4 address or a reachable `.local` address. The app does not sca
 
 ```sh
 VITE_UMBREL_GROQ=1 npm --prefix frontend run build
-PYTHONPATH=src python -m pytest --noconftest tests/server/test_umbrel_{groq,home,provider}.py -o addopts=''
+PYTHONPATH=src python -m pytest --noconftest tests/server/test_umbrel_{groq,home,provider,chat_memory}.py -o addopts=''
 docker build -f deploy/umbrel/Dockerfile -t openjarvis-umbrel-test .
 ```
 
 The runtime does not publish a host port directly and needs no privileged account or host mount.
 
-This tile is separate from OpenJarvis Voice. Its prebuilt image has its own `openjarvis-groq-*` tag, separate from Family Hub and OpenJarvis Voice. Use the Umbrel-provided tile rather than building the image on the server.
+This tile is separate from OpenJarvis Voice and uses its own prebuilt image. Use the Umbrel tile rather than building on the server.
