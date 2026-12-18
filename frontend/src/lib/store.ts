@@ -1,3 +1,4 @@
+import { umbrelGroq } from './umbrel-groq';
 import { create } from 'zustand';
 import type {
   Conversation,
@@ -52,7 +53,10 @@ function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
+let temporaryConversations: ConversationStore = { version: 1, conversations: {}, activeId: null };
+
 function loadConversations(): ConversationStore {
+  if (umbrelGroq) return structuredClone(temporaryConversations);
   try {
     const raw = localStorage.getItem(CONVERSATIONS_KEY);
     if (!raw) return { version: 1, conversations: {}, activeId: null };
@@ -88,6 +92,7 @@ function loadConversations(): ConversationStore {
 }
 
 function saveConversations(store: ConversationStore): void {
+  if (umbrelGroq) { temporaryConversations = structuredClone(store); return; }
   localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(store));
 }
 

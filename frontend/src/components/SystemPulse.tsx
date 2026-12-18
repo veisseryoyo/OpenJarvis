@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { umbrelGroq } from '../lib/umbrel-groq';
 import { useAppStore } from '../lib/store';
 import { fetchManagedAgents } from '../lib/api';
 
@@ -25,7 +26,7 @@ export function SystemPulse({ apiReachable }: { apiReachable: boolean | null }) 
 
   // Poll for running agents every 30s
   useEffect(() => {
-    if (apiReachable === false) return;
+    if (umbrelGroq || apiReachable === false) return;
     const check = () =>
       fetchManagedAgents()
         .then((agents) => setHasRunningAgent(agents.some((a) => a.status === 'running')))

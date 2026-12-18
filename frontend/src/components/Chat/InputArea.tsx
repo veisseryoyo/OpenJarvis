@@ -12,6 +12,8 @@ import {
   resolveChatEngine,
 } from '../../lib/chat-telemetry';
 import { umbrelGroq } from '../../lib/umbrel-groq';
+import { GroqCallControls } from './GroqCallControls';
+import { useUmbrelContext } from '../../lib/umbrel-app-context';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
 import type {
@@ -87,6 +89,9 @@ export function InputArea() {
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const umbrel = useUmbrelContext();
+  const inVoiceCall = umbrel?.call.active ?? false;
+  const recallMemory = umbrel?.recall ?? false;
   const activeId = useAppStore((s) => s.activeId);
   const selectedModel = useAppStore((s) => s.selectedModel);
   const streamState = useAppStore((s) => s.streamState);
@@ -175,7 +180,7 @@ export function InputArea() {
 
   const sendMessage = useCallback(async () => {
     const content = input.trim();
-    if (!content || streamState.isStreaming) return;
+    if (!content || streamState.isStreaming || inVoiceCall) return;
     if (!selectedModel) {
       toast.error(umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)');
       return;
@@ -198,7 +203,7 @@ export function InputArea() {
 
     // Build API messages before adding assistant placeholder
     const currentMessages = useAppStore.getState().messages;
-    const apiMessages = currentMessages.map((m) => ({
+    const apiMessages = (umbrelGroq ? currentMessages.slice(-18) : currentMessages).map((m) => ({
       role: m.role,
       content: m.content,
     }));
@@ -379,7 +384,7 @@ export function InputArea() {
         }
       } else {
       for await (const sseEvent of streamChat(
-        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
+        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens, ...(umbrelGroq ? { use_memory: recallMemory } : {}) },
         controller.signal,
       )) {
         const eventName = sseEvent.event;
@@ -534,6 +539,8 @@ export function InputArea() {
     }
   }, [
     input,
+    inVoiceCall,
+    recallMemory,
     activeId,
     selectedModel,
     streamState.isStreaming,
@@ -556,6 +563,7 @@ export function InputArea() {
 
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
+      {umbrelGroq && <GroqCallControls />}
       {!umbrelGroq && <div className="mb-2 flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <button
@@ -601,11 +609,12 @@ export function InputArea() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
+          aria-label="Message OpenJarvis"
           placeholder={selectedModel ? 'Message OpenJarvis...' : umbrelGroq ? 'Choose a Groq model...' : 'Pick a model first (⌘K)...'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
-          disabled={streamState.isStreaming || modelLoading}
+          disabled={streamState.isStreaming || modelLoading || inVoiceCall}
         />
         {isCurrentChatStreaming ? (
           <button
@@ -626,7 +635,7 @@ export function InputArea() {
             />}
             <button
               onClick={sendMessage}
-              disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
+              disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel || inVoiceCall}
               title={selectedModel ? 'Send message' : umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{

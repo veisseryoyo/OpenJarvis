@@ -1,6 +1,6 @@
 # OpenJarvis voice console for Umbrel
 
-Run the Jarvis web console on Umbrel. This edition uses the linked OpenJarvis request models and deployment base, with a voice-first browser UI. It does not install Ollama or local inference models, or enable connector access, tools, autonomous agents, or analytics. The regular upstream build is unchanged.
+Run the Jarvis web console on Umbrel. This edition uses the linked OpenJarvis request models and deployment base, with its existing browser interface and added voice-call controls. It does not install Ollama or local inference models, or enable connector access, tools, autonomous agents, or analytics. The regular upstream build is unchanged.
 
 ## Set up a voice call
 
