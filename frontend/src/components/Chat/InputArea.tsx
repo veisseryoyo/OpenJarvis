@@ -11,6 +11,7 @@ import {
   engineFromCompletionChunk,
   resolveChatEngine,
 } from '../../lib/chat-telemetry';
+import { umbrelGroq } from '../../lib/umbrel-groq';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
 import type {
@@ -99,7 +100,7 @@ export function InputArea() {
   const setStreamState = useAppStore((s) => s.setStreamState);
   const resetStream = useAppStore((s) => s.resetStream);
   const modelLoading = useAppStore((s) => s.modelLoading);
-  const deepResearch = useAppStore((s) => s.deepResearch);
+  const deepResearch = useAppStore((s) => !umbrelGroq && s.deepResearch);
   const setDeepResearch = useAppStore((s) => s.setDeepResearch);
   const corpusSync = useResearchCorpusSync(deepResearch);
   const isCurrentChatStreaming = streamState.isStreaming && streamState.conversationId === activeId;
@@ -176,7 +177,7 @@ export function InputArea() {
     const content = input.trim();
     if (!content || streamState.isStreaming) return;
     if (!selectedModel) {
-      toast.error('Pick a model first (⌘K)');
+      toast.error(umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)');
       return;
     }
 
@@ -479,7 +480,7 @@ export function InputArea() {
       const totalMs = Date.now() - startTime;
       const appState = useAppStore.getState();
       const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
-      const engineLabel = resolveChatEngine({
+      const engineLabel = umbrelGroq ? 'groq' : resolveChatEngine({
         routedEngine,
         serverEngine: appState.serverInfo?.engine,
         selectedModel,
@@ -525,7 +526,7 @@ export function InputArea() {
       // `done` event's usage payload — re-fetching here would overwrite
       // it with a potentially stale snapshot if the server's research
       // telemetry hasn't been merged into /v1/savings yet.
-      if (!deepResearch) {
+      if (!deepResearch && !umbrelGroq) {
         fetchSavings()
           .then((data) => useAppStore.getState().setSavings(data))
           .catch(() => {});
@@ -555,7 +556,7 @@ export function InputArea() {
 
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
-      <div className="mb-2 flex flex-col gap-1">
+      {!umbrelGroq && <div className="mb-2 flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -586,7 +587,7 @@ export function InputArea() {
             items — sync in progress, results will improve as more data is indexed.
           </div>
         )}
-      </div>
+      </div>}
       <div
         className="flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
         style={{
@@ -600,7 +601,7 @@ export function InputArea() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={selectedModel ? 'Message OpenJarvis...' : 'Pick a model first (⌘K)...'}
+          placeholder={selectedModel ? 'Message OpenJarvis...' : umbrelGroq ? 'Choose a Groq model...' : 'Pick a model first (⌘K)...'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
@@ -617,16 +618,16 @@ export function InputArea() {
           </button>
         ) : (
           <div className="flex items-center gap-1">
-            <MicButton
+            {!umbrelGroq && <MicButton
               state={speechState}
               onClick={handleMicClick}
               disabled={micDisabled}
               reason={micReason}
-            />
+            />}
             <button
               onClick={sendMessage}
               disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
-              title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
+              title={selectedModel ? 'Send message' : umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
                 background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',

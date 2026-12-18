@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { umbrelGroq } from '../lib/umbrel-groq';
 import { transcribeAudio, fetchSpeechHealth } from '../lib/api';
 
 export type SpeechState = 'idle' | 'recording' | 'transcribing';
@@ -13,6 +14,7 @@ export function useSpeech() {
 
   // Check if speech backend is available on mount
   useEffect(() => {
+    if (umbrelGroq) return;
     fetchSpeechHealth()
       .then((health) => setAvailable(health.available))
       .catch(() => setAvailable(false));

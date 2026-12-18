@@ -1,0 +1,4 @@
+.git
+.venv
+frontend/node_modules
+src/openjarvis/server/static

@@ -1,3 +1,4 @@
+import { umbrelGroq } from './umbrel-groq';
 import type { ModelInfo, SavingsData, ServerInfo } from '../types';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './supabase';
 import { serializeToolCallArguments } from './tool-call';
@@ -70,6 +71,7 @@ const getSettingsApiUrl = (): string => {
 };
 
 export const getBase = (): string => {
+  if (umbrelGroq) return '';
   const settingsUrl = getSettingsApiUrl();
   if (settingsUrl) return settingsUrl;
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
@@ -83,6 +85,7 @@ export const getBase = (): string => {
 // same settings blob as the API URL, with an optional build-time env override.
 // Returns '' when unset, so a keyless local server keeps working unchanged.
 export const getApiKey = (): string => {
+  if (umbrelGroq) return '';
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {

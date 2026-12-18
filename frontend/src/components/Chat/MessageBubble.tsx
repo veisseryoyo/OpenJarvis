@@ -11,6 +11,7 @@ import { ToolCallCard } from './ToolCallCard';
 import { ResearchTimeline } from './ResearchTimeline';
 import { rehypeCitations } from '../../lib/rehype-citations';
 import { XRayFooter } from './XRayFooter';
+import { umbrelGroq } from '../../lib/umbrel-groq';
 import { SpeakMessageButton } from './SpeakMessageButton';
 import type { ChatMessage } from '../../types';
 import { stripThinkTags } from '../../lib/message-text';
@@ -192,7 +193,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
       {/* Footer: copy + read aloud + x-ray */}
       <div className="flex items-center gap-2 mt-1.5">
         <CopyMessageButton content={cleanContent} />
-        {!isUser && !isLive && (
+        {!isUser && !isLive && !umbrelGroq && (
           <SpeakMessageButton messageId={message.id} content={cleanContent} />
         )}
       </div>

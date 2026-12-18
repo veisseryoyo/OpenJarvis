@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import App from './App';
+import UmbrelGroqApp from './UmbrelGroqApp';
+import { umbrelGroq } from './lib/umbrel-groq';
 import { initApiBase } from './lib/api';
 import { initAnalytics } from './lib/analytics';
 import './index.css';
@@ -32,13 +34,13 @@ applyTheme();
 initApiBase().finally(() => {
   // Kick off analytics init in the background — it's never awaited so
   // a slow/failed identity fetch never delays UI render.
-  void initAnalytics();
+  if (!umbrelGroq) void initAnalytics();
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>
         <BrowserRouter>
-          <App />
+          {umbrelGroq ? <UmbrelGroqApp /> : <App />}
         </BrowserRouter>
       </ErrorBoundary>
     </StrictMode>,

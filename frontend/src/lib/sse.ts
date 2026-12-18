@@ -1,3 +1,4 @@
+import { umbrelGroq } from './umbrel-groq';
 import type { ResearchEvent, SSEEvent } from '../types';
 import { getBase, authHeaders } from './api';
 import { timeZoneHeaders } from './timezone';
@@ -17,13 +18,14 @@ export async function* streamChat(
   const base = getBase();
   const response = await fetch(`${base}/v1/chat/completions`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json', ...timeZoneHeaders() }),
+    headers: authHeaders({ 'Content-Type': 'application/json', ...timeZoneHeaders(), ...(umbrelGroq ? { 'X-OpenJarvis-Settings': '1' } : {}) }),
     body: JSON.stringify(request),
     signal,
   });
 
   if (!response.ok) {
-    throw new Error(`Chat request failed: ${response.status}`);
+    const payload = umbrelGroq ? await response.json().catch(() => null) : null;
+    throw new Error(payload?.error?.message || `Chat request failed: ${response.status}`);
   }
 
   const reader = response.body!.getReader();
@@ -47,6 +49,10 @@ export async function* streamChat(
         } else if (line.startsWith('data: ')) {
           const data = line.slice(6);
           if (data === '[DONE]') return;
+          if (umbrelGroq) {
+            const message = JSON.parse(data)?.error?.message;
+            if (typeof message === 'string') throw new Error(message);
+          }
           yield { event: currentEvent, data };
           currentEvent = undefined;
         } else if (line.trim() === '') {

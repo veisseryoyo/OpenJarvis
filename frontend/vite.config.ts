@@ -22,7 +22,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
+    process.env.VITE_UMBREL_GROQ !== '1' && VitePWA({
       registerType: 'autoUpdate',
       manifest: {
         name: 'OpenJarvis',

@@ -1,0 +1,26 @@
+.oj-groq-shell { display: flex; flex-direction: column; height: 100%; color: var(--color-text); background: var(--color-bg); }
+.oj-groq-header { display: flex; align-items: center; justify-content: space-between; padding: 14px clamp(12px, 4vw, 48px); gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--color-border); }
+.oj-groq-header a, .oj-groq-header nav { display: flex; align-items: center; gap: 8px; }
+.oj-groq-header nav { flex-wrap: wrap; }
+.oj-groq-header nav a { padding: 6px; font-size: 13px; }
+.oj-groq-header select { max-width: 176px; padding: 7px 8px; border: 1px solid var(--color-border); border-radius: 8px; color: var(--color-text); background: var(--color-bg-secondary); font-size: 13px; }
+.oj-groq-brand { font-size: 17px; font-weight: 650; white-space: nowrap; }
+.oj-groq-brand span, .oj-groq-kicker { font-size: 10px; font-weight: 750; letter-spacing: .12em; color: var(--color-accent); }
+.oj-groq-main { min-height: 0; flex: auto; overflow: auto; }
+.oj-groq-card { margin: clamp(24px, 10vh, 96px) auto 32px; padding: clamp(20px, 5vw, 40px); width: min(calc(100% - 32px), 550px); border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-bg-secondary); box-shadow: var(--shadow-sm); }
+.oj-groq-kicker { display: flex; align-items: center; gap: 8px; }
+.oj-groq-card h1 { font-size: clamp(27px, 5vw, 36px); line-height: 1.15; letter-spacing: -.04em; margin: 14px 0 12px; font-weight: 650; }
+.oj-groq-card p { font-size: 14px; line-height: 1.6; color: var(--color-text-secondary); margin: 0 0 14px; }
+.oj-groq-label { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 14px 0; }
+.oj-groq-label span { width: 8px; height: 8px; background: var(--color-text-tertiary); border-radius: 50%; }
+.oj-groq-label .ready { background: var(--color-success); }
+.oj-groq-card label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 7px; }
+.oj-groq-card input { width: 100%; border: 1px solid var(--color-border); background: var(--color-bg); border-radius: 9px; padding: 10px 12px; }
+.oj-groq-card :is(input, button):disabled { opacity: .55; cursor: not-allowed; }
+.oj-groq-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; align-items: center; }
+.oj-groq-actions button { border: 1px solid var(--color-border); border-radius: 9px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+.oj-groq-actions .oj-groq-primary { background: #3334bf; color: #fff; border-color: #3334bf; }
+.oj-groq-card a { font-size: 13px; text-decoration: underline; }
+.oj-groq-card small { color: var(--color-text-secondary); font-size: 12px; }
+.oj-groq-card [role=alert] { color: var(--color-error); }
+.oj-groq-loading { padding: 32px; text-align: center; }

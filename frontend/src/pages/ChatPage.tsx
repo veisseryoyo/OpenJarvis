@@ -1,3 +1,4 @@
+import { umbrelGroq } from '../lib/umbrel-groq';
 import { ChatArea } from '../components/Chat/ChatArea';
 import { SystemPanel } from '../components/Chat/SystemPanel';
 import { useAppStore } from '../lib/store';
@@ -10,7 +11,7 @@ export function ChatPage() {
       <div className="flex-1 min-w-0">
         <ChatArea />
       </div>
-      {systemPanelOpen && <SystemPanel />}
+      {!umbrelGroq && systemPanelOpen && <SystemPanel />}
     </div>
   );
 }
