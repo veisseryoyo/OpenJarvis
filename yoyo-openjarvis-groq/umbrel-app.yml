@@ -1,0 +1,24 @@
+manifestVersion: '2.0.0'
+id: 'yoyo-openjarvis-groq'
+name: OpenJarvis Groq
+category: ai
+version: '0.1.0'
+tagline: OpenJarvis chat with your own Groq key
+summary: Run the OpenJarvis web interface on Umbrel and use Groq for chat.
+description: >-
+  Install the OpenJarvis web interface on your Umbrel. After opening the app
+  securely over HTTPS, the Groq account owner can add their own API key in
+  Settings. Chat prompts and conversation context are sent to Groq for
+  inference. This edition is separate from OpenJarvis Voice and does not
+  download an on-device model.
+releaseNotes: First Groq edition with a browser setup page and streaming text chat.
+requiresHttps: true
+port: 8198
+path: ''
+dependencies: []
+icon: https://raw.githubusercontent.com/veisseryoyo/OpenJarvis/umbrel-groq/frontend/public/pwa-512x512.png
+gallery: []
+website: https://open-jarvis.github.io/OpenJarvis/
+support: https://github.com/veisseryoyo/OpenJarvis
+developer: OpenJarvis contributors
+repo: https://github.com/veisseryoyo/OpenJarvis
