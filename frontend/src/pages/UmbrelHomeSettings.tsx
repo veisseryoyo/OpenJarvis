@@ -75,7 +75,7 @@ export function UmbrelHomeSettings() {
   return (
     <Section title="Home Assistant">
       <p className="mb-2 text-xs" style={description}>Ask the Home Assistant owner to create a dedicated, local-only non-admin user. Its token is <strong>not limited to these lights</strong> by Home Assistant, so keep it on Umbrel and never share it. OpenJarvis only turns selected individual lights on or off, after confirmation by someone signed in to this Umbrel app.</p>
-      <p className="mb-3 text-xs" style={description}>Voice commands and spoken device names go to Groq for transcription. Ordinary chat also goes to Groq. Light matching and control are local; the token and full device list are never sent to Groq.</p>
+      <p className="mb-3 text-xs" style={description}>Voice commands and spoken device names go to the selected AI provider for transcription. Ordinary chat also goes to that provider. Light matching and control stay local; the HA token and full device list are never sent to an AI provider.</p>
       <form className="flex flex-col gap-2" onSubmit={connect}>
         <label className="text-xs" htmlFor="ha-url">Local Home Assistant URL</label>
         <input className={fieldClass} style={field} id="ha-url" type="url" autoComplete="url" placeholder="http://homeassistant.local:8123" maxLength={200} value={url} disabled={working || !secure} onChange={(event) => { setUrl(event.target.value); setAcceptHttp(false); }} />

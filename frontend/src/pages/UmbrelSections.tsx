@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Brain, Key, Monitor, Moon, Sun } from 'lucide-react';
+import { Brain, Monitor, Moon, Sun } from 'lucide-react';
+import { UmbrelProviderSettings } from './UmbrelProviderSettings';
+import { UmbrelFishSettings } from './UmbrelFishSettings';
 import { UmbrelHomeSettings } from './UmbrelHomeSettings';
 import { Section, SettingRow } from './SettingsPage';
 import { useUmbrelContext } from '../lib/umbrel-app-context';
-import { consoleFetch, type Language, type Note } from '../lib/umbrel-voice';
+import { consoleFetch, type Note } from '../lib/umbrel-voice';
 import { useAppStore } from '../lib/store';
 
 const descriptionColor = { color: 'var(--color-text-tertiary)' };
@@ -29,25 +31,7 @@ export function UmbrelSettings() {
   const app = useUmbrelContext();
   const theme = useAppStore((s) => s.settings.theme);
   const update = useAppStore((s) => s.updateSettings);
-  const [key, setKey] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const secure = location.protocol === 'https:';
   if (!app) return null;
-  const save = async (method: 'PUT' | 'DELETE') => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const response = await consoleFetch('/api/groq/settings', {
-        method, ...(method === 'PUT' ? { body: JSON.stringify({ key: key.trim() }) } : {}),
-      });
-      const data = await response.json() as { configured: boolean };
-      setKey('');
-      await app.refresh(data.configured);
-      setNotice(data.configured ? 'Groq key verified and saved on Umbrel.' : 'Groq key removed.');
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the connection.'); }
-    finally { setBusy(false); }
-  };
   return (
     <Page title="Settings" subtitle="Configure your OpenJarvis experience">
       <Section title="Appearance">
@@ -61,34 +45,8 @@ export function UmbrelSettings() {
           </div>
         </SettingRow>
       </Section>
-      <Section title="API Keys">
-        <SettingRow label="Groq" description="Chat, speech recognition and spoken replies">
-          <span className="flex items-center gap-1.5 text-xs whitespace-nowrap" style={descriptionColor}>
-            <Key size={13} /> {app.configured ? 'Key saved' : 'No key saved'}
-          </span>
-        </SettingRow>
-        <form className="mt-3" onSubmit={(event) => { event.preventDefault(); if (secure && key.trim() && !busy) void save('PUT'); }}>
-          <label className="block text-xs mb-1.5" htmlFor="groq-key">{app.configured ? 'Replace Groq API key' : 'Groq API key'}</label>
-          <div className="flex flex-wrap gap-2">
-            <input id="groq-key" type="password" placeholder="gsk_…" autoComplete="off" spellCheck={false} maxLength={254} value={key}
-              disabled={!secure || busy} onChange={(event) => setKey(event.target.value)} className="flex-1 min-w-28 rounded-lg px-3 py-1.5 text-xs" style={fieldStyle} />
-            <button className={buttonClass} style={fieldStyle} disabled={!secure || !key.trim() || busy} type="submit">{busy ? 'Working…' : 'Verify & save'}</button>
-            {app.configured && <button className={buttonClass} style={fieldStyle} disabled={!secure || busy} type="button" onClick={() => void save('DELETE')}>Remove key</button>}
-          </div>
-        </form>
-        <p className="mt-3 text-xs" style={descriptionColor}>Use your own Groq key. The app stores it on Umbrel. During calls Groq receives recordings and chat for inference.</p>
-        {!secure && <p role="alert" className="mt-2 text-xs" style={{ color: 'var(--color-error)' }}>Open through Umbrel over trusted HTTPS before entering a key.</p>}
-        {error && <p role="alert" className="mt-2 text-xs" style={{ color: 'var(--color-error)' }}>{error}</p>}
-        {notice && <p role="status" className="mt-2 text-xs" style={{ color: 'var(--color-success)' }}>{notice}</p>}
-      </Section>
-      <Section title="Voice">
-        <SettingRow label="Speech language" description="Auto-detect or select what you'll speak">
-          <select aria-label="Speech language" className="rounded-lg px-2 py-1.5 text-xs" style={fieldStyle} value={app.language} onChange={(event) => app.setLanguage(event.target.value as Language)}>
-            <option value="auto">Auto</option><option value="en">English</option><option value="he">עברית</option><option value="ar">العربية</option>
-          </select>
-        </SettingRow>
-        <p className="mt-3 text-xs" style={descriptionColor}>Groq speaks English and Saudi Arabic. For Hebrew, an installed offline voice can read replies; otherwise they appear as text.</p>
-      </Section>
+      <UmbrelProviderSettings />
+      <UmbrelFishSettings />
       <UmbrelHomeSettings />
       <Section title="Memory">
         <SettingRow label="Saved notes" description="Stored on Umbrel, separate from the temporary chat transcript">
@@ -142,7 +100,7 @@ export function UmbrelMemory() {
     <Page title="Memory" subtitle="See and manage what OpenJarvis remembers">
       <Section title="Recall">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={app.recall} onChange={(event) => app.setRecall(event.target.checked)} /> Recall saved notes during this session</label>
-        <p className="mt-2 text-xs" style={descriptionColor}>When on, relevant notes may be sent to Groq with your chat. Forget removes a note on Umbrel, not context already sent to Groq.</p>
+        <p className="mt-2 text-xs" style={descriptionColor}>When on, relevant notes may be sent to your AI provider with your chat. Forget removes a note on Umbrel, not context already sent to that provider.</p>
       </Section>
       <Section title="Saved notes">
         <form onSubmit={add}>

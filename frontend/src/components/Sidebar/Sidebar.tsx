@@ -143,7 +143,7 @@ export function Sidebar() {
             onChange={(event) => setSelectedModel(event.target.value)}
             className="mx-3 mb-2 px-3 py-2 rounded-lg text-xs" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
             {models.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}
-          </select> : <button type="button" onClick={() => { navigate('/settings'); if (window.innerWidth < 768) setSidebarOpen(false); }} className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs cursor-pointer" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}><Cpu size={14} /> Configure Groq</button>) : <button
+          </select> : <button type="button" onClick={() => { navigate('/settings'); if (window.innerWidth < 768) setSidebarOpen(false); }} className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs cursor-pointer" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}><Cpu size={14} /> Configure AI provider</button>) : <button
             onClick={() => setCommandPaletteOpen(true)}
             className="mx-3 mb-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer"
             style={{

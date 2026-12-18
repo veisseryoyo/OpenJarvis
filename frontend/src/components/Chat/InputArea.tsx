@@ -196,7 +196,7 @@ export function InputArea() {
       } finally { homeChecking.current = false; }
     }
     if (!selectedModel) {
-      toast.error(umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)');
+      toast.error(umbrelGroq ? 'Choose a chat model' : 'Pick a model first (⌘K)');
       return;
     }
 
@@ -217,10 +217,12 @@ export function InputArea() {
 
     // Build API messages before adding assistant placeholder
     const currentMessages = useAppStore.getState().messages;
-    const apiMessages = (umbrelGroq ? currentMessages.slice(-18) : currentMessages).map((m) => ({
+    const apiMessages: { role: string; content: string }[] = (umbrelGroq ? currentMessages.slice(-18) : currentMessages).map((m) => ({
       role: m.role,
       content: m.content,
     }));
+
+    if (umbrelGroq) apiMessages.unshift({ role: 'system', content: 'Always answer in English.' });
 
     const assistantMsg: ChatMessage = {
       id: generateId(),
@@ -499,7 +501,7 @@ export function InputArea() {
       const totalMs = Date.now() - startTime;
       const appState = useAppStore.getState();
       const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
-      const engineLabel = umbrelGroq ? 'groq' : resolveChatEngine({
+      const engineLabel = umbrelGroq ? (selectedOwner ?? 'cloud') : resolveChatEngine({
         routedEngine,
         serverEngine: appState.serverInfo?.engine,
         selectedModel,
@@ -627,7 +629,7 @@ export function InputArea() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           aria-label="Message OpenJarvis"
-          placeholder={selectedModel || homeConnected ? 'Message OpenJarvis...' : umbrelGroq ? 'Choose a Groq model...' : 'Pick a model first (⌘K)...'}
+          placeholder={selectedModel || homeConnected ? 'Message OpenJarvis...' : umbrelGroq ? 'Choose a chat model...' : 'Pick a model first (⌘K)...'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
@@ -653,7 +655,7 @@ export function InputArea() {
             <button
               onClick={sendMessage}
               disabled={streamState.isStreaming || !input.trim() || modelLoading || (!selectedModel && !homeConnected) || inVoiceCall || awaitingHomeConfirm}
-              title={selectedModel || homeConnected ? 'Send message' : umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)'}
+              title={selectedModel || homeConnected ? 'Send message' : umbrelGroq ? 'Choose a chat model' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
                 background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',

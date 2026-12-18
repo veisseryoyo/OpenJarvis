@@ -5,8 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
-import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -21,15 +19,23 @@ from pydantic import ValidationError
 from openjarvis.server.models import ChatCompletionRequest
 from openjarvis.server.umbrel_home import HomeBridge, HomeError, Host
 from openjarvis.server.umbrel_memory import MemoryBank
+from openjarvis.server.umbrel_provider import (
+    PRESETS,
+    FishStore,
+    ProviderConfigError,
+    ProviderStore,
+    describe,
+    free_openrouter,
+    parse_settings,
+    target,
+)
 
-GROQ_URL = "https://api.groq.com/openai/v1/"
 CHAT_MODELS = (
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
     "llama-3.1-8b-instant",
     "llama-3.3-70b-versatile",
 )
-KEY_FORMAT = re.compile(r"gsk_[A-Za-z0-9_-]{12,250}\Z")
 STATIC = Path(__file__).with_name("static")
 
 
@@ -55,18 +61,16 @@ class GroqProblem(Exception):
         self.message = message
 
 
-def provider_error(status: int) -> GroqProblem:
+def provider_error(status: int, name: str = "Groq") -> GroqProblem:
     if status in (401, 403):
-        return GroqProblem(
-            403, "Groq rejected this key or model. Check the key in Settings."
-        )
+        return GroqProblem(403, f"{name} rejected this key or model. Check Settings.")
     if status == 429:
-        return GroqProblem(429, "Groq rate limit reached. Try again later.")
+        return GroqProblem(429, f"{name} rate limit reached. Try again later.")
     if status in (400, 404, 413, 422):
         return GroqProblem(
-            422, "Groq rejected this request. Try another model or a shorter message."
+            422, f"{name} rejected the request. Try another model or a shorter message."
         )
-    return GroqProblem(502, "Groq is unavailable right now. Try again later.")
+    return GroqProblem(502, f"{name} is unavailable right now. Try again later.")
 
 
 def same_origin_https(request: Request) -> bool:
@@ -92,43 +96,17 @@ async def bounded_body(request: Request, limit: int) -> bytes:
     return bytes(body)
 
 
-class CredentialStore:
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        self.path = root / "groq.key"
-
-    def read(self) -> str:
-        try:
-            return self.path.read_text(encoding="ascii").strip()
-        except FileNotFoundError:
-            return ""
-
-    def save(self, key: str) -> None:
-        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(prefix=".groq-", dir=self.root)
-        try:
-            with os.fdopen(descriptor, "w", encoding="ascii") as output:
-                output.write(key)
-                output.flush()
-                os.fsync(output.fileno())
-            os.replace(temporary, self.path)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
-
-    def clear(self) -> None:
-        self.path.unlink(missing_ok=True)
-
-
 def create_app(
     root: Path | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     static: Path = STATIC,
     home: HomeBridge | None = None,
 ) -> FastAPI:
-    store = CredentialStore(
+    store = ProviderStore(
         root if root is not None else Path(os.environ["OPENJARVIS_GROQ_DATA"])
     )
     memory = MemoryBank(store.root)
+    fish = FishStore(store.root)
     home_bridge = home if home is not None else HomeBridge(store.root)
     voice_slots = asyncio.Semaphore(2)
     cached_key = ""
@@ -140,12 +118,11 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         nonlocal client
         async with httpx.AsyncClient(
-            base_url=GROQ_URL,
             timeout=httpx.Timeout(45, connect=5),
             trust_env=False,
             follow_redirects=False,
             transport=transport,
-            limits=httpx.Limits(max_connections=6, max_keepalive_connections=4),
+            limits=httpx.Limits(max_connections=6, max_keepalive_connections=0),
         ) as session:
             client = session
             yield
@@ -153,29 +130,50 @@ def create_app(
     client: httpx.AsyncClient
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
-    def auth(key: str) -> dict[str, str]:
-        return {"Authorization": f"Bearer {key}"}
+    async def outbound(config: dict, method: str, path: str, **kwargs):
+        url, heads, extensions = await target(config, path)
+        return await client.request(
+            method, url, headers=heads, extensions=extensions, **kwargs
+        )
 
-    async def discover(key: str) -> list[str]:
-        if not key:
-            return []
-        response = await client.get("models", headers=auth(key))
+    async def discover(config: dict) -> list[str]:
+        response = await outbound(config, "GET", "models")
         if not response.is_success:
-            raise provider_error(response.status_code)
+            raise provider_error(
+                response.status_code, PRESETS[config["provider"]]["label"]
+            )
         try:
             active = {
                 row["id"] for row in response.json()["data"] if row.get("active", True)
             }
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
-            raise GroqProblem(502, "Groq returned an unreadable model list.") from exc
-        return [model for model in CHAT_MODELS if model in active]
+            raise GroqProblem(
+                502, "The provider returned an unreadable model list."
+            ) from exc
+        if config["provider"] == "openrouter":
+            requested = config["model"]
+            return (
+                [requested]
+                if free_openrouter(requested)
+                and (requested == "openrouter/free" or requested in active)
+                else []
+            )
+        if config["legacy"]:
+            return [model for model in CHAT_MODELS if model in active]
+        if config["model"] not in active:
+            return []
+        return [config["model"]]
 
-    async def list_models(key: str) -> list[str]:
+    async def list_models(config: dict | None) -> list[str]:
         nonlocal cached_key, cached_models
+        if config is None:
+            return []
+        if config["model"]:
+            return [config["model"]]
         async with lock:
-            if key != cached_key:
-                cached_models = await discover(key)
-                cached_key = key
+            if config["key"] != cached_key:
+                cached_models = await discover(config)
+                cached_key = config["key"]
             return cached_models
 
     def require_local(request: Request) -> None:
@@ -184,11 +182,11 @@ def create_app(
                 403, "Open Jarvis through your Umbrel over trusted HTTPS."
             )
 
-    def user_key() -> str:
-        key = store.read()
-        if not key:
-            raise GroqProblem(409, "Add your Groq API key in Settings first.")
-        return key
+    def provider_config() -> dict:
+        config = store.read()
+        if not config:
+            raise GroqProblem(409, "Add a provider API key in Settings first.")
+        return config
 
     async def as_json(request: Request, limit: int = 4096) -> dict:
         try:
@@ -203,10 +201,15 @@ def create_app(
     async def problem(_: Request, exc: GroqProblem) -> JSONResponse:
         return JSONResponse({"error": {"message": exc.message}}, status_code=exc.status)
 
+    @app.exception_handler(ProviderConfigError)
+    async def bad_provider(_: Request, exc: ProviderConfigError):
+        return JSONResponse({"error": {"message": str(exc)}}, status_code=422)
+
     @app.exception_handler(httpx.RequestError)
     async def network_problem(_: Request, __: httpx.RequestError) -> JSONResponse:
         return JSONResponse(
-            {"error": {"message": "Could not reach Groq."}}, status_code=502
+            {"error": {"message": "Could not reach the selected AI provider."}},
+            status_code=502,
         )
 
     @app.exception_handler(OSError)
@@ -237,53 +240,125 @@ def create_app(
     async def health():
         return {"status": "ok"}
 
-    @app.get("/api/groq/settings")
-    async def settings():
-        return {"configured": bool(store.read())}
+    @app.get("/api/ai/openrouter-free")
+    async def openrouter_catalog():
+        url = PRESETS["openrouter"]["url"] + "models"
+        async with client.stream("GET", url) as response:
+            if not response.is_success:
+                raise provider_error(response.status_code, "OpenRouter")
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(body) + len(chunk) > 8 * 1024 * 1024:
+                    raise GroqProblem(502, "OpenRouter returned too much catalog data.")
+                body.extend(chunk)
+        try:
+            rows = json.loads(body)["data"]
+            ids = {
+                row["id"]
+                for row in rows
+                if isinstance(row["id"], str) and free_openrouter(row["id"])
+            }
+        except (ValueError, KeyError, TypeError) as exc:
+            raise GroqProblem(
+                502, "Could not read the OpenRouter free catalog."
+            ) from exc
+        ids.discard("openrouter/free")
+        return {"data": ["openrouter/free", *sorted(ids)[:195]]}
 
-    @app.put("/api/groq/settings")
+    @app.get("/api/ai/settings")
+    async def settings():
+        return describe(store.read())
+
+    @app.put("/api/ai/settings")
     async def save(request: Request):
         nonlocal cached_key, cached_models
-        if not same_origin_https(request):
-            raise GroqProblem(
-                403, "Open Settings in the authenticated Umbrel app over HTTPS."
-            )
-        try:
-            data = json.loads(await bounded_body(request, 1024))
-            key = data["key"].strip()
-        except (ValueError, KeyError, TypeError, AttributeError) as exc:
-            raise GroqProblem(422, "Enter a Groq API key.") from exc
-        if not KEY_FORMAT.fullmatch(key):
-            raise GroqProblem(422, "Enter a Groq API key beginning with gsk_.")
+        require_local(request)
+        details = await as_json(request, 6000)
         async with lock:
-            models = await discover(key)
+            config = parse_settings(details, store.read())
+            if not await discover(config):
+                raise GroqProblem(
+                    422, "The chat model was not listed by this provider."
+                )
+            store.save(config)
+            cached_key, cached_models = "", []
+        return describe(config)
+
+    @app.delete("/api/ai/settings")
+    async def remove(request: Request):
+        nonlocal cached_key, cached_models
+        require_local(request)
+        async with lock:
+            store.clear()
+            cached_key, cached_models = "", []
+        return describe(None)
+
+    @app.get("/api/groq/settings")
+    async def old_settings():
+        current = store.read()
+        return {"configured": bool(current and current["provider"] == "groq")}
+
+    @app.put("/api/groq/settings")
+    async def old_save(request: Request):
+        nonlocal cached_key, cached_models
+        require_local(request)
+        details = await as_json(request, 3000)
+        if not details.get("key"):
+            raise GroqProblem(422, "Enter a Groq API key.")
+        async with lock:
+            current = store.read()
+            if current and (current["provider"] != "groq" or not current["legacy"]):
+                raise GroqProblem(
+                    409, "Use AI provider Settings to change the saved provider."
+                )
+            config = parse_settings(
+                {
+                    "provider": "groq",
+                    "key": details["key"],
+                    "stt": "whisper-large-v3-turbo",
+                    "tts": "canopylabs/orpheus-v1-english",
+                    "voice": "troy",
+                },
+                None,
+                legacy=True,
+            )
+            models = await discover(config)
             if not models:
                 raise GroqProblem(
                     422, "This Groq account does not have a supported chat model."
                 )
-            store.save(key)
-            cached_key, cached_models = key, models
+            store.save(config)
+            cached_key, cached_models = config["key"], models
         return {"configured": True}
 
     @app.delete("/api/groq/settings")
-    async def remove(request: Request):
+    async def old_remove(request: Request):
         nonlocal cached_key, cached_models
-        if not same_origin_https(request):
-            raise GroqProblem(
-                403, "Open Settings in the authenticated Umbrel app over HTTPS."
-            )
+        require_local(request)
         async with lock:
+            current = store.read()
+            if current and (current["provider"] != "groq" or not current["legacy"]):
+                raise GroqProblem(
+                    409, "Use AI provider Settings to remove the saved provider."
+                )
             store.clear()
             cached_key, cached_models = "", []
         return {"configured": False}
 
     @app.get("/v1/models")
     async def models():
+        config = store.read()
+        ids = await list_models(config)
         return {
             "object": "list",
             "data": [
-                {"id": model, "object": "model", "created": 0, "owned_by": "groq"}
-                for model in await list_models(store.read())
+                {
+                    "id": m,
+                    "object": "model",
+                    "created": 0,
+                    "owned_by": config["provider"] if config else "",
+                }
+                for m in ids
             ],
         }
 
@@ -360,73 +435,151 @@ def create_app(
     @app.post("/api/voice/transcribe")
     async def transcribe(request: Request):
         require_local(request)
-        key = user_key()
+        config = provider_config()
+        name = PRESETS[config["provider"]]["label"]
+        if config["provider"] == "openrouter" or not config["stt"]:
+            raise GroqProblem(
+                409, "Cloud transcription is not configured for this provider."
+            )
         mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if mime not in AUDIO_TYPES:
             raise GroqProblem(415, "This browser recording format is not supported.")
         data = await bounded_body(request, 3 * 1024 * 1024)
         if len(data) < 128:
             raise GroqProblem(422, "No voice was captured. Try again.")
-        language = request.headers.get("x-jarvis-language", "auto")
-        form = {"model": "whisper-large-v3-turbo", "temperature": "0"}
+        language = (
+            request.headers.get("x-jarvis-language", "en") if config["legacy"] else "en"
+        )
+        form = {"model": config["stt"], "response_format": "json"}
         if language in {"en", "he", "ar"}:
             form["language"] = language
         async with voice_slots:
-            response = await client.post(
+            response = await outbound(
+                config,
+                "POST",
                 "audio/transcriptions",
-                headers=auth(key),
                 data=form,
                 files={"file": (AUDIO_TYPES[mime], data, mime)},
             )
         if not response.is_success:
-            raise provider_error(response.status_code)
+            raise provider_error(response.status_code, name)
         try:
             text = response.json()["text"].strip()
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
-            raise GroqProblem(502, "Groq did not return a valid transcript.") from exc
+            raise GroqProblem(
+                502, "The AI provider did not return a valid transcript."
+            ) from exc
         return {"text": text[:3500]}
+
+    @app.get("/api/voice/fish")
+    async def fish_status():
+        return fish.describe()
+
+    @app.put("/api/voice/fish")
+    async def fish_save(request: Request):
+        require_local(request)
+        body = await as_json(request)
+        async with lock:
+            fish.save(body.get("key", ""), body.get("voice_id"))
+        return fish.describe()
+
+    @app.delete("/api/voice/fish")
+    async def fish_remove(request: Request):
+        require_local(request)
+        async with lock:
+            fish.path.unlink(missing_ok=True)
+        return fish.describe()
 
     @app.post("/api/voice/speak")
     async def speak(request: Request):
         require_local(request)
-        key = user_key()
+        config = provider_config()
+        name = PRESETS[config["provider"]]["label"]
         details = await as_json(request)
         text = details.get("text")
         language = details.get("language")
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= 200:
             raise GroqProblem(422, "Speech requires 1 to 200 characters per clip.")
-        if not isinstance(language, str) or language not in VOICE_MODELS:
+        fish_config = fish.read()
+        if fish_config["key"]:
+            if language != "en":
+                raise GroqProblem(
+                    422, "Fish Audio replies in this edition are English."
+                )
+            fish_payload = {"text": text.strip(), "format": "mp3"}
+            if fish_config["voice_id"]:
+                fish_payload["reference_id"] = fish_config["voice_id"]
+            async with voice_slots:
+                async with client.stream(
+                    "POST",
+                    "https://api.fish.audio/v1/tts",
+                    headers={
+                        "Authorization": "Bearer " + fish_config["key"],
+                        "model": "s3-pro-free",
+                    },
+                    json=fish_payload,
+                ) as response:
+                    if not response.is_success:
+                        if fish_config["voice_id"] and response.status_code in {
+                            400,
+                            403,
+                            404,
+                            422,
+                        }:
+                            raise GroqProblem(
+                                422,
+                                "Fish Audio could not use the saved voice. "
+                                "Check that your Fish Audio account can access it "
+                                "or select another in Settings. "
+                                "The reply is still in Chat.",
+                            )
+                        raise provider_error(
+                            response.status_code, "Fish Audio free speech"
+                        )
+                    audio = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        if len(audio) + len(chunk) > 5 * 1024 * 1024:
+                            raise GroqProblem(
+                                502, "Fish Audio returned more audio than expected."
+                            )
+                        audio.extend(chunk)
+            if not (
+                audio.startswith(b"ID3")
+                or (len(audio) >= 2 and audio[0] == 255 and audio[1] & 224 == 224)
+            ):
+                raise GroqProblem(502, "Fish Audio did not return playable audio.")
+            return Response(bytes(audio), media_type="audio/mpeg")
+        if config["provider"] == "openrouter" or not config["tts"]:
             raise GroqProblem(
-                422, "Groq voice output is available for English and Arabic."
+                409, "Cloud speech output is not configured for this provider."
             )
-        model, voice = VOICE_MODELS[language]
+        if language != "en" and not (config["legacy"] and language == "ar"):
+            raise GroqProblem(422, "Cloud voice output in this edition is English.")
+        model, voice = (config["tts"], config["voice"])
+        if config["legacy"] and language == "ar":
+            model, voice = VOICE_MODELS["ar"]
+        format_ = "mp3" if config["provider"] == "openrouter" else "wav"
+        payload = {"input": text.strip(), "model": model, "response_format": format_}
+        if voice:
+            payload["voice"] = voice
         async with voice_slots:
-            response = await client.post(
-                "audio/speech",
-                headers=auth(key),
-                json={
-                    "input": text.strip(),
-                    "model": model,
-                    "voice": voice,
-                    "response_format": "wav",
-                },
-            )
+            response = await outbound(config, "POST", "audio/speech", json=payload)
         if not response.is_success:
-            raise provider_error(response.status_code)
+            raise provider_error(response.status_code, name)
         audio = response.content
-        if len(audio) > 5 * 1024 * 1024 or not (
-            audio.startswith(b"RIFF") and audio[8:12] == b"WAVE"
-        ):
-            raise GroqProblem(502, "Groq did not return valid audio.")
-        return Response(audio, media_type="audio/wav")
+        wav = audio.startswith(b"RIFF") and audio[8:12] == b"WAVE"
+        mp3 = audio.startswith(b"ID3") or (
+            len(audio) >= 2 and audio[0] == 255 and audio[1] & 224 == 224
+        )
+        if len(audio) > 5 * 1024 * 1024 or not (wav or (format_ == "mp3" and mp3)):
+            raise GroqProblem(502, "The AI provider did not return playable audio.")
+        return Response(audio, media_type="audio/wav" if wav else "audio/mpeg")
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request):
-        if not same_origin_https(request):
-            raise GroqProblem(403, "Open OpenJarvis in Umbrel over HTTPS to use Groq.")
-        key = store.read()
-        if not key:
-            raise GroqProblem(409, "Add your Groq API key in Settings first.")
+        require_local(request)
+        config = provider_config()
+        name = PRESETS[config["provider"]]["label"]
         try:
             query = JarvisChatRequest.model_validate_json(
                 await bounded_body(request, 262144)
@@ -446,10 +599,10 @@ def create_app(
             raise GroqProblem(
                 422, "This edition supports text chat only, without tools."
             )
-        if query.model not in await list_models(key):
-            raise GroqProblem(
-                422, "Select a chat model available on your Groq account."
-            )
+        if (
+            config["provider"] == "openrouter" and not free_openrouter(query.model)
+        ) or (query.model not in await list_models(config)):
+            raise GroqProblem(422, "Select the chat model configured in Settings.")
         messages = [{"role": m.role, "content": m.content} for m in query.messages]
         if query.use_memory:
             prompt = next(
@@ -472,30 +625,37 @@ def create_app(
                     len(messages),
                 )
                 messages.insert(first_non_system, context)
+        token_field = (
+            "max_completion_tokens"
+            if config["provider"] in {"openai", "groq"}
+            else "max_tokens"
+        )
         payload = {
             "model": query.model,
             "messages": messages,
             "stream": query.stream,
-            "temperature": query.temperature,
-            "max_completion_tokens": query.max_tokens,
+            token_field: query.max_tokens,
         }
+        if config["provider"] != "openai":
+            payload["temperature"] = query.temperature
         if slots.locked():
             raise GroqProblem(429, "Too many active chats. Try again in a moment.")
         await slots.acquire()
         try:
+            url, heads, extensions = await target(config, "chat/completions")
             outgoing = client.build_request(
-                "POST", "chat/completions", headers=auth(key), json=payload
+                "POST", url, headers=heads, extensions=extensions, json=payload
             )
             response = await client.send(outgoing, stream=query.stream)
             if not response.is_success:
                 await response.aclose()
-                raise provider_error(response.status_code)
+                raise provider_error(response.status_code, name)
             if not query.stream:
                 try:
                     result = JSONResponse(response.json())
                 except ValueError as exc:
                     raise GroqProblem(
-                        502, "Groq returned an unreadable reply."
+                        502, "The AI provider returned an unreadable reply."
                     ) from exc
                 finally:
                     await response.aclose()
@@ -522,7 +682,7 @@ def create_app(
                 raise ValueError("Groq stream ended early")
             except (httpx.RequestError, ValueError):
                 yield (
-                    'data: {"error":{"message":"The Groq reply was interrupted."}}\n\n'
+                    'data: {"error":{"message":"The AI reply was interrupted."}}\n\n'
                 )
             finally:
                 await response.aclose()

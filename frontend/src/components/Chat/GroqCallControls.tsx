@@ -20,7 +20,7 @@ export function GroqCallControls() {
   const isStreaming = useAppStore((s) => s.streamState.isStreaming);
   if (!context) return null;
   const { call, checking, configured, error } = context;
-  const detail = call.active ? labels[call.phase] : checking ? 'Checking connection…' : configured ? 'Voice call' : 'Connect Groq to use voice';
+  const detail = call.active ? labels[call.phase] : checking ? 'Checking connection…' : configured ? (context.provider.stt ? 'Voice call' : 'Microphone unavailable with this provider') : 'Set up a provider to use voice';
   return (
     <div className="mb-2 rounded-xl px-3 py-2" style={buttonStyle}>
       <div className="flex flex-wrap items-center gap-2">
@@ -31,9 +31,9 @@ export function GroqCallControls() {
           {call.phase === 'speaking' && <button type="button" className={buttonClass} style={buttonStyle} onClick={call.interrupt}>Interrupt</button>}
           <button type="button" className={buttonClass} style={{ ...buttonStyle, color: 'var(--color-error)' }} onClick={call.end}><PhoneOff size={14} /> End call</button>
         </> : !configured && !checking ? (
-          <button type="button" className={buttonClass} style={buttonStyle} onClick={() => navigate('/settings')}><Settings2 size={14} /> Set up Groq</button>
+          <button type="button" className={buttonClass} style={buttonStyle} onClick={() => navigate('/settings')}><Settings2 size={14} /> Set up AI provider</button>
         ) : (
-          <button type="button" className={buttonClass} style={{ ...buttonStyle, color: 'var(--color-accent)' }} disabled={!selected || checking || isStreaming || !!context.home.proposal} onClick={() => void call.start()}><Phone size={14} /> Start call</button>
+          <button type="button" className={buttonClass} style={{ ...buttonStyle, color: 'var(--color-accent)' }} disabled={!selected || checking || isStreaming || !context.provider.stt || !!context.home.proposal} onClick={() => void call.start()}><Phone size={14} /> Start call</button>
         )}
       </div>
       {call.phase === 'listening' && <p className="mt-1 text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Speak, then pause to send your turn.</p>}

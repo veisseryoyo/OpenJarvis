@@ -76,7 +76,7 @@ def test_credential_lifecycle_and_no_reflection(tmp_path):
         assert response.json() == {"configured": True}
         assert response.headers["cache-control"] == "no-store"
         assert TOKEN not in response.text
-        assert stat.S_IMODE((tmp_path / "groq.key").stat().st_mode) == 0o600
+        assert stat.S_IMODE((tmp_path / "ai-provider.json").stat().st_mode) == 0o600
         assert [item["id"] for item in client.get("/v1/models").json()["data"]] == [
             MODEL
         ]
@@ -84,7 +84,7 @@ def test_credential_lifecycle_and_no_reflection(tmp_path):
         denied = save(client, BAD_TOKEN)
         assert denied.status_code == 403
         assert BAD_TOKEN not in denied.text
-        assert (tmp_path / "groq.key").read_text() == TOKEN
+        assert json.loads((tmp_path / "ai-provider.json").read_text())["key"] == TOKEN
     restarted, _ = make_client(tmp_path)
     with restarted:
         assert restarted.get("/api/groq/settings").json() == {"configured": True}
@@ -92,7 +92,7 @@ def test_credential_lifecycle_and_no_reflection(tmp_path):
             "configured": False
         }
         assert restarted.get("/v1/models").json()["data"] == []
-    assert not (tmp_path / "groq.key").exists()
+    assert not (tmp_path / "ai-provider.json").exists()
 
 
 def test_reject_insecure_or_cross_site_requests(tmp_path):

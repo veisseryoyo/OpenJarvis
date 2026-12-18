@@ -80,6 +80,16 @@ async function playAudio(context: AudioContext, bytes: ArrayBuffer, signal: Abor
   });
 }
 
+export async function speakProvider(context: AudioContext, reply: string, signal: AbortSignal) {
+  for (const text of audioChunks(reply)) {
+    if (signal.aborted) return;
+    const response = await consoleFetch('/api/voice/speak', {
+      method: 'POST', body: JSON.stringify({ text, language: 'en' }), signal,
+    });
+    await playAudio(context, await response.arrayBuffer(), signal);
+  }
+}
+
 const FORMATS = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
 const MIN_VOICED_MS = 300;
 const END_SILENCE_MS = 850;
@@ -90,6 +100,7 @@ export function useJarvisCall(
   enabled: boolean,
   mode: Language,
   respond: (text: string, signal: AbortSignal, voice: boolean) => Promise<string>,
+  cloudSpeech = true,
 ) {
   const [phase, setPhase] = useState<Phase>('standby');
   const [active, setActive] = useState(false);
@@ -104,6 +115,8 @@ export function useJarvisCall(
   const abort = useRef<AbortController | null>(null);
   const voicedAt = useRef(0);
   const modeRef = useRef(mode);
+  const cloudSpeechRef = useRef(cloudSpeech);
+  cloudSpeechRef.current = cloudSpeech;
   const onPrompt = useRef(respond);
   const listenRef = useRef<(id: number) => void>(() => {});
   modeRef.current = mode;
@@ -137,23 +150,16 @@ export function useJarvisCall(
   const say = useCallback(async (reply: string, controller: AbortController) => {
     if (!context.current) return;
     const signal = controller.signal;
-    const language = spokenLanguage(modeRef.current, reply);
     const clips = audioChunks(reply);
     if (!clips.length) return;
     setPhase('speaking');
-    if (language === 'he') {
-      const voice = offlineVoice('he');
-      if (!voice) throw new Error('Hebrew reply is on screen. No offline Hebrew voice is installed on this device.');
-      await browserSpeak(clips.join(' '), voice, signal);
+    if (cloudSpeechRef.current) {
+      await speakProvider(context.current, reply, signal);
       return;
     }
-    for (const text of clips) {
-      if (signal.aborted || !context.current) return;
-      const response = await consoleFetch('/api/voice/speak', {
-        method: 'POST', body: JSON.stringify({ text, language }), signal,
-      });
-      await playAudio(context.current, await response.arrayBuffer(), signal);
-    }
+    const voice = offlineVoice('en');
+    if (!voice) throw new Error('Reply is on screen. No offline English voice is installed on this device.');
+    await browserSpeak(clips.join(' '), voice, signal);
   }, []);
 
   const handleClip = useCallback(async (id: number, blob: Blob) => {

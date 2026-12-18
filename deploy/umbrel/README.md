@@ -1,32 +1,32 @@
-# OpenJarvis voice console for Umbrel
+# OpenJarvis for Umbrel
 
-Run the Jarvis web console on Umbrel. This edition uses the linked OpenJarvis request models and deployment base, with its existing browser interface and added voice-call controls. It does not install Ollama or local inference models, or enable connector access, tools, autonomous agents, or analytics. The regular upstream build is unchanged.
+This edition keeps the original OpenJarvis web interface and adds cloud provider Settings, turn-based voice calls, local memory and optional Home Assistant lights. It does not install Ollama or download local models. The regular upstream build is unchanged.
 
-## Set up a voice call
+## Set up AI and English voice
 
-1. Open the app from Umbrel over trusted HTTPS. Keep Umbrel app proxy authentication turned on. Don't forward the app port outside the home network.
-2. The Groq account owner opens **Settings**, enters their own key, and chooses **Verify & save**. Verification lists available models; it does not send media or prompts. No key is required to install the app, see the console, or manage local memory.
-3. Choose **Start call** and allow microphone access on this site. Speak, then pause for your turn to send. **Finish turn** can send an already-detected utterance early. **End call** stops input and output immediately. The app also ends the call if you switch tabs, leave it idle, or leave the console for Settings or Memory.
-4. Voice is turn-based: the microphone is muted while Jarvis transcribes, thinks, and speaks. Press **Interrupt** during playback to skip the reply. Use the keyboard button if you want to type instead.
+1. Open the app through Umbrel over trusted HTTPS. Keep Umbrel app authentication on and do not forward the app port outside your home network.
+2. In **Settings → AI provider**, select Groq, OpenAI, Gemini, OpenRouter or a trusted OpenAI-compatible HTTPS endpoint. Enter the provider account owner's API key, select the model and choose **Check model & save**. This checks the model catalog without sending prompts. Your first request checks whether the key can run that model. No key is needed to install the app or manage local memory.
+3. Select **Start call** for a provider with compatible speech-to-text. Allow microphone access for this site. Speak, then pause to send. **Finish turn** sends a detected utterance early, **Interrupt** skips spoken output, and **End call** stops the microphone and output. Leaving Chat or switching tabs ends the call.
+4. For optional spoken replies, add your own key in **Settings → Fish Audio (free spoken replies)**. Fish Audio uses only its native `s3-pro-free` model, subject to fair-use limits. It can read typed replies even when the chat provider has no microphone support. Fish does not transcribe audio for this app. Paste an optional Fish Audio voice ID into Settings on Umbrel and leave it out of public files. The first playback checks access to the key and voice. If the voice cannot be used, the reply remains available as text.
 
-Microphone recordings go to Groq Whisper for transcription, and chat goes to Groq for inference. Replies are spoken through Groq Orpheus in English or Saudi Arabic. Hebrew replies use an installed offline browser voice when available, otherwise appear as text. The app does not save audio or transcripts. An open Groq request may still complete and count toward the account's usage if disconnected. Groq quotas and billing depend on the account.
+Only OpenRouter's `openrouter/free` router or `:free` chat model IDs are available for the OpenRouter preset. It does not fall back to paid models or send OpenRouter audio requests. Gemini's compatible path is chat-only here. Other presets and custom endpoints can charge the account; the app asks you to acknowledge that before saving. A provider that supports speech-to-text can use its supported text-to-speech route, Fish, or an installed offline English voice. Without any of those, replies show as text.
 
 ## Memory and privacy
 
-**Memory** saves only notes you explicitly add. Notes and the Groq key survive restarts in the app's Umbrel Docker volume; they are not saved by the app in browser storage. **Recall** is off when you open the app. Switching it on sends up to three matching notes as context on later turns. **Forget** deletes a note locally, not any copies already sent to Groq. Removing the key locally does not revoke it in Groq. Keep the app volume private.
+The selected chat provider receives chat and, when configured, microphone recordings or reply text for voice. If Fish Audio is enabled, it receives just the text it is asked to speak. Provider keys and manually saved notes stay in the app's Umbrel volume. The browser does not persist chat, audio, transcripts or API keys. Switching providers clears the current browser session. **Recall** is opt-in each time and sends up to three matching notes to the selected chat provider on later turns. **Forget** deletes a note from Umbrel, not any copy already sent to a provider. Removing a key from Settings does not revoke it with the provider.
+
+## Optional Home Assistant lights
+
+Use **Settings → Home Assistant**. The Home Assistant owner creates a dedicated, local-only, **non-admin** user and generates a long-lived access token in that user's Security profile. Standard Home Assistant tokens are not limited to individual entities. Keep the token private. The app verifies the token belongs to a non-admin user, stores it on Umbrel and keeps its own list of approved individual lights. HTTPS is preferred. Plain HTTP sends the token across the LAN without encryption and requires separate acknowledgment.
+
+Use a private IPv4 address or a reachable `.local` address. The app does not scan the network. Use **Connect and find lights**, then pick the individual lights to allow. Try `turn on kitchen lamp` with an exact approved name, then confirm the one light on screen. If you speak the request, your speech-to-text provider receives that recording, including any device names you say. The light match, confirmation and command travel directly between the local app and Home Assistant. The token and full device list do not go to the AI provider. Locks, doors, cameras, switches, scenes and light groups are not supported. Anyone signed in to this Umbrel app can confirm changes to approved lights.
 
 ## Package checks
 
 ```sh
 VITE_UMBREL_GROQ=1 npm --prefix frontend run build
-PYTHONPATH=src python -m pytest --noconftest tests/server/test_umbrel_groq.py -o addopts=''
-docker build -f deploy/umbrel/Dockerfile -t openjarvis-groq-test .
+PYTHONPATH=src python -m pytest --noconftest tests/server/test_umbrel_{groq,home,provider}.py -o addopts=''
+docker build -f deploy/umbrel/Dockerfile -t openjarvis-umbrel-test .
 ```
 
-The runtime does not publish a host port directly and uses no privileged account or host mounts.
-
-## Optional Home Assistant lights
-
-Use **Settings → Home Assistant**. The Home Assistant owner creates a dedicated, local-only, **non-admin** user and creates a long-lived access token in that user's Security profile. Standard Home Assistant user tokens are not limited to individual entities, so keep the token private. The app verifies the token belongs to a non-admin user, stores it on Umbrel and keeps its own allowlist of approved individual lights. Never put that token in chat or the repo. HTTPS is preferred. Plain HTTP is available only with an explicit warning: the token can be observed on the LAN when the HA endpoint uses HTTP.
-
-Use a private IPv4 address or a reachable `.local` address for Home Assistant. The app does not scan the network. **Connect and find lights** shows lights readable by the dedicated user. Pick and save the ones you want to use. Try `turn on kitchen lamp` or `תכבה את מנורת המטבח` using an exact approved name, then confirm the one light on screen. Voice uses Groq for transcription, including any device names you speak. The light match, confirmation, and command go through the local Umbrel app to Home Assistant, not Groq. The HA token and full device list are never sent to Groq. Locks, doors, cameras, switches, scenes and light groups are not supported. Anyone signed in to this Umbrel app may confirm changes to approved lights.
+The runtime does not publish a host port directly and needs no privileged account or host mount.
