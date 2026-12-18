@@ -1,11 +1,10 @@
 # OpenJarvis Groq for Umbrel
 
-This tile is separate from OpenJarvis Voice. The server runs the OpenJarvis chat UI and uses the account owner's Groq API key for inference. It does not install a model or Ollama. The container image is hosted in the store's existing registry package under its own `openjarvis-groq-*` tag; it does not replace the Family Hub or Voice images.
+This tile is separate from OpenJarvis Voice. It runs the original OpenJarvis web interface with voice controls without installing Ollama or downloading a local model. The prebuilt image uses its own `openjarvis-groq-*` tag, separate from Family Hub and Voice.
 
-1. Open OpenJarvis Groq from the Umbrel dashboard over trusted HTTPS and keep the Umbrel app login on.
+1. Open OpenJarvis Groq from the Umbrel dashboard over trusted HTTPS. Keep Umbrel app login on.
 2. The Groq account owner opens **Settings** and selects **Verify & save** with their own key. Do not put the key in this repository, in chat, or in the Compose file.
-3. Open **Chat**, select an available model, and send a message. Groq receives the chat and its conversation context for inference. Quotas and billing belong to the Groq account.
+3. Select **Start call**, allow the microphone, and speak. A pause sends the turn. **End call** releases the microphone. English and Saudi Arabic replies can be spoken by Groq. Hebrew replies use an installed offline voice when available, otherwise show as text. Groq receives voice clips, chats, and relevant notes when you enable Recall; quotas and billing belong to the account.
+4. **Memory** lets you save and forget notes on Umbrel. Recall is off when the app opens. The `groq_settings` Docker volume stores the key and notes; keep it private. Recordings and session transcripts are not saved by the app.
 
-The Groq key is in the `groq_settings` app volume, not in the image or browser storage. Settings can remove the local key; the account owner manages revocation at Groq. If you intentionally remove the Docker volume, set up the key again. Keep the app on the home network. Do not turn off Umbrel's app login or publish the app port through a router or tunnel.
-
-The icon in this directory is from the OpenJarvis project's web app. Its upstream license is included.
+Keep the app on the home network. Do not disable Umbrel app authentication, forward ports, or add public tunnels. The icon is from the OpenJarvis project; its source license is included.
