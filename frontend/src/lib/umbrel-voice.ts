@@ -16,12 +16,12 @@ export async function consoleFetch(path: string, init?: RequestInit): Promise<Re
   return response;
 }
 
-export function audioChunks(value: string): string[] {
+export function audioChunks(value: string, limit = 4): string[] {
   const cleaned = value.replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ')
     .replace(/[*_`#<>\[\]]/g, '').replace(/\s+/g, ' ').trim();
   const parts: string[] = [];
   let remaining = Array.from(cleaned);
-  while (remaining.length && parts.length < 4) {
+  while (remaining.length && parts.length < limit) {
     let end = Math.min(185, remaining.length);
     if (end < remaining.length) {
       const blank = remaining.slice(0, end).lastIndexOf(' ');
@@ -80,8 +80,8 @@ async function playAudio(context: AudioContext, bytes: ArrayBuffer, signal: Abor
   });
 }
 
-export async function speakProvider(context: AudioContext, reply: string, signal: AbortSignal) {
-  for (const text of audioChunks(reply)) {
+export async function speakProvider(context: AudioContext, reply: string, signal: AbortSignal, limit = 4) {
+  for (const text of audioChunks(reply, limit)) {
     if (signal.aborted) return;
     const response = await consoleFetch('/api/voice/speak', {
       method: 'POST', body: JSON.stringify({ text, language: 'en' }), signal,
@@ -93,14 +93,25 @@ export async function speakProvider(context: AudioContext, reply: string, signal
 const FORMATS = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
 const MIN_VOICED_MS = 300;
 const END_SILENCE_MS = 850;
+const FAST_END_SILENCE_MS = 625;
+
+// Wait for punctuation and the following space to avoid reading out a partial token.
+export function firstSpeakableSentence(text: string): string {
+  const match = text.match(/^\s*([^\n]{18,165}?[.!?])\s+\S/);
+  const value = match?.[1]?.trim() ?? '';
+  if (/https?:|`|<|\b(?:Mr|Mrs|Dr|Ms|vs|etc)\.$/i.test(value)) return '';
+  return audioChunks(value, 1)[0] === value ? value : '';
+}
+
 const MAX_RECORD_MS = 18_000;
 const IDLE_CALL_MS = 120_000;
 
 export function useJarvisCall(
   enabled: boolean,
   mode: Language,
-  respond: (text: string, signal: AbortSignal, voice: boolean) => Promise<string>,
+  respond: (text: string, signal: AbortSignal, earlySpeech?: (chunk: string) => void) => Promise<string>,
   cloudSpeech = true,
+  fast = false,
 ) {
   const [phase, setPhase] = useState<Phase>('standby');
   const [active, setActive] = useState(false);
@@ -118,6 +129,8 @@ export function useJarvisCall(
   const cloudSpeechRef = useRef(cloudSpeech);
   cloudSpeechRef.current = cloudSpeech;
   const onPrompt = useRef(respond);
+  const fastRef = useRef(fast);
+  fastRef.current = fast;
   const listenRef = useRef<(id: number) => void>(() => {});
   modeRef.current = mode;
   onPrompt.current = respond;
@@ -147,14 +160,14 @@ export function useJarvisCall(
     return () => document.removeEventListener('visibilitychange', hide);
   }, [end]);
 
-  const say = useCallback(async (reply: string, controller: AbortController) => {
+  const say = useCallback(async (reply: string, controller: AbortController, limit = 4) => {
     if (!context.current) return;
     const signal = controller.signal;
-    const clips = audioChunks(reply);
+    const clips = audioChunks(reply, limit);
     if (!clips.length) return;
     setPhase('speaking');
     if (cloudSpeechRef.current) {
-      await speakProvider(context.current, reply, signal);
+      await speakProvider(context.current, reply, signal, limit);
       return;
     }
     const voice = offlineVoice('en');
@@ -171,6 +184,9 @@ export function useJarvisCall(
     tracks.forEach((track) => { track.enabled = false; });
     setError('');
     setPhase('transcribing');
+    let firstPlayback: Promise<void> | undefined;
+    let spoken = '';
+    let playbackError: unknown;
     try {
       const response = await consoleFetch('/api/voice/transcribe', {
         method: 'POST', body: blob, signal,
@@ -179,10 +195,22 @@ export function useJarvisCall(
       const { text } = await response.json() as { text: string };
       if (!text?.trim() || signal.aborted) return;
       setPhase('thinking');
-      const reply = await onPrompt.current(text, signal, true);
-      if (!signal.aborted && callId.current === id) await say(reply, controller);
+      const earlySpeech = fastRef.current && cloudSpeechRef.current ? (chunk: string) => {
+        if (signal.aborted || callId.current !== id || firstPlayback) return;
+        spoken = chunk;
+        firstPlayback = say(chunk, controller, 1).catch((error) => { playbackError = error; });
+      } : undefined;
+      const reply = await onPrompt.current(text, signal, earlySpeech);
+      await firstPlayback;
+      if (playbackError) throw playbackError;
+      if (!signal.aborted && callId.current === id) {
+        const remainder = spoken && reply.startsWith(spoken) ? reply.slice(spoken.length).trim() : reply;
+        await say(remainder, controller, spoken ? 3 : 4);
+      }
     } catch (error) {
       if (!signal.aborted && callId.current === id) setError(error instanceof Error ? error.message : 'Voice turn failed.');
+      controller.abort();
+      await firstPlayback;
     } finally {
       if (callId.current === id && callOn.current) {
         abort.current = null;
@@ -251,7 +279,7 @@ export function useJarvisCall(
         accumulatedVoice += 75;
         lastVoice = now;
       }
-      if (now - started >= MAX_RECORD_MS || (lastVoice && now - lastVoice >= END_SILENCE_MS)) local.stop();
+      if (now - started >= MAX_RECORD_MS || (lastVoice && now - lastVoice >= (fastRef.current ? FAST_END_SILENCE_MS : END_SILENCE_MS))) local.stop();
     }, 75);
   }, [end, handleClip]);
   listenRef.current = listen;

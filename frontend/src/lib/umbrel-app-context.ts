@@ -8,6 +8,8 @@ export type UmbrelAppContext = {
   checking: boolean;
   recall: boolean;
   setRecall: (on: boolean) => void;
+  fastCalls: boolean;
+  setFastCalls: (on: boolean) => void;
   provider: ProviderSettings;
   fishEnabled: boolean;
   setFishEnabled: (on: boolean) => void;

@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import { Brain, Monitor, Moon, Sun } from 'lucide-react';
 import { UmbrelProviderSettings } from './UmbrelProviderSettings';
 import { UmbrelFishSettings } from './UmbrelFishSettings';
+import { UmbrelSavedChats } from "./UmbrelSavedChats";
+import { UmbrelChatStorageSettings } from "./UmbrelChatStorageSettings";
 import { UmbrelHomeSettings } from './UmbrelHomeSettings';
 import { Section, SettingRow } from './SettingsPage';
 import { useUmbrelContext } from '../lib/umbrel-app-context';
@@ -47,7 +49,12 @@ export function UmbrelSettings() {
       </Section>
       <UmbrelProviderSettings />
       <UmbrelFishSettings />
+      <Section title="Call speed">
+        <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={app.fastCalls} onChange={(event) => app.setFastCalls(event.target.checked)} /> Try faster turns for this session</label>
+        <p className="mt-2 text-xs" style={{ color: 'var(--color-text-secondary)' }}>Wait a little less after a pause. With a compatible voice-enabled provider, show text as it arrives and start speaking the first full sentence while the rest of the reply is still generating. Turn it off if Jarvis cuts in too soon. This does not add a microphone option to OpenRouter.</p>
+      </Section>
       <UmbrelHomeSettings />
+      <UmbrelChatStorageSettings />
       <Section title="Memory">
         <SettingRow label="Saved notes" description="Stored on Umbrel, separate from the temporary chat transcript">
           <Link className={buttonClass} style={fieldStyle} to="/memory"><Brain size={13} /> Manage</Link>
@@ -98,6 +105,7 @@ export function UmbrelMemory() {
   };
   return (
     <Page title="Memory" subtitle="See and manage what OpenJarvis remembers">
+      <UmbrelSavedChats />
       <Section title="Recall">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={app.recall} onChange={(event) => app.setRecall(event.target.checked)} /> Recall saved notes during this session</label>
         <p className="mt-2 text-xs" style={descriptionColor}>When on, relevant notes may be sent to your AI provider with your chat. Forget removes a note on Umbrel, not context already sent to that provider.</p>

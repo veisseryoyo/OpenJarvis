@@ -297,3 +297,37 @@ def test_fish_private_voice_can_change_and_stays_text_on_denial(tmp_path):
             "voice_id": "",
         }
         assert not (tmp_path / "fish.json").exists()
+
+
+def test_stale_provider_session_stops_old_archive_context_before_network(tmp_path):
+    paths = []
+
+    def mock(request):
+        paths.append(request.url.path)
+        assert request.url.path.endswith("/models")
+        return httpx.Response(200, json={"data": []})
+
+    with TestClient(
+        create_app(tmp_path, httpx.MockTransport(mock)), base_url=ROOT
+    ) as client:
+        assert client.put(
+            API, headers=HEADERS, json=model("openrouter", "openrouter/free")
+        ).is_success
+        first = client.get(API).json()["session"]
+        assert client.put(
+            API,
+            headers=HEADERS,
+            json={
+                **model("openrouter", "openrouter/free"),
+                "key": "mock_replacement_credential",
+            },
+        ).is_success
+        assert first != client.get(API).json()["session"]
+        for token in (first, "é"):
+            blocked = client.post(
+                "/v1/chat/completions",
+                headers=HEADERS,
+                json=chat("openrouter/free", provider_session=token),
+            )
+            assert blocked.status_code == 409
+        assert len(paths) == 2

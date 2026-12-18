@@ -16,7 +16,7 @@ RUN python -m pip install --no-cache-dir --require-hashes -r /tmp/requirements.t
     && useradd --uid 10001 --gid 10001 --no-create-home jarvis \
     && install -d -m 0700 -o 10001 -g 10001 /var/lib/openjarvis
 COPY src/openjarvis/__init__.py openjarvis/__init__.py
-COPY src/openjarvis/server/__init__.py src/openjarvis/server/models.py src/openjarvis/server/umbrel_groq.py src/openjarvis/server/umbrel_memory.py src/openjarvis/server/umbrel_home.py src/openjarvis/server/umbrel_provider.py openjarvis/server/
+COPY src/openjarvis/server/__init__.py src/openjarvis/server/models.py src/openjarvis/server/umbrel_groq.py src/openjarvis/server/umbrel_memory.py src/openjarvis/server/umbrel_home.py src/openjarvis/server/umbrel_provider.py src/openjarvis/server/umbrel_chat_memory.py openjarvis/server/
 COPY --from=frontend /build/src/openjarvis/server/static/ openjarvis/server/static/
 ENV OPENJARVIS_GROQ_DATA=/var/lib/openjarvis PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001

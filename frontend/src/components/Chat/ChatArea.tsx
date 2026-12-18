@@ -1,3 +1,4 @@
+import { UmbrelChatMemory } from "./UmbrelChatMemory";
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { MessageBubble } from './MessageBubble';
@@ -257,6 +258,7 @@ export function ChatArea() {
           </div>
         )}
       </div>
+      {umbrelGroq && <UmbrelChatMemory />}
       <InputArea />
     </div>
   );

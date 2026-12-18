@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import os
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,6 +20,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from openjarvis.server.models import ChatCompletionRequest
+from openjarvis.server.umbrel_chat_memory import (
+    ChatMemory,
+    ChatMemoryError,
+    ChatSnapshot,
+    FirebaseConfig,
+    FirebaseSettings,
+)
 from openjarvis.server.umbrel_home import HomeBridge, HomeError, Host
 from openjarvis.server.umbrel_memory import MemoryBank
 from openjarvis.server.umbrel_provider import (
@@ -53,6 +63,7 @@ AUDIO_TYPES = {
 
 class JarvisChatRequest(ChatCompletionRequest):
     use_memory: bool = False
+    provider_session: str | None = None
 
 
 class GroqProblem(Exception):
@@ -106,6 +117,8 @@ def create_app(
         root if root is not None else Path(os.environ["OPENJARVIS_GROQ_DATA"])
     )
     memory = MemoryBank(store.root)
+    chat_memory = ChatMemory(store.root)
+    firebase = FirebaseSettings(store.root)
     fish = FishStore(store.root)
     home_bridge = home if home is not None else HomeBridge(store.root)
     voice_slots = asyncio.Semaphore(2)
@@ -113,6 +126,14 @@ def create_app(
     cached_models: list[str] = []
     lock = asyncio.Lock()
     slots = asyncio.Semaphore(4)
+    session_secret = os.urandom(32)
+
+    def provider_session(config: dict | None) -> str:
+        encoded = json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
+        return hmac.new(session_secret, encoded, hashlib.sha256).hexdigest()
+
+    def describe_session(config: dict | None) -> dict:
+        return {**describe(config), "session": provider_session(config)}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -223,8 +244,14 @@ def create_app(
     async def headers(request: Request, call_next):
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
+        google = (
+            " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com"
+            " https://firestore.googleapis.com"
+            if firebase.path.is_file()
+            else ""
+        )
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; connect-src 'self'; "
+            f"default-src 'self'; script-src 'self'; connect-src 'self'{google}; "
             "font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
             "object-src 'none'; "
             "base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'"
@@ -267,7 +294,7 @@ def create_app(
 
     @app.get("/api/ai/settings")
     async def settings():
-        return describe(store.read())
+        return describe_session(store.read())
 
     @app.put("/api/ai/settings")
     async def save(request: Request):
@@ -282,7 +309,7 @@ def create_app(
                 )
             store.save(config)
             cached_key, cached_models = "", []
-        return describe(config)
+        return describe_session(config)
 
     @app.delete("/api/ai/settings")
     async def remove(request: Request):
@@ -291,7 +318,7 @@ def create_app(
         async with lock:
             store.clear()
             cached_key, cached_models = "", []
-        return describe(None)
+        return describe_session(None)
 
     @app.get("/api/groq/settings")
     async def old_settings():
@@ -575,6 +602,84 @@ def create_app(
             raise GroqProblem(502, "The AI provider did not return playable audio.")
         return Response(audio, media_type="audio/wav" if wav else "audio/mpeg")
 
+    def check_archive_id(archive_id: str) -> None:
+        if not re.fullmatch(r"[a-z0-9-]{8,64}", archive_id):
+            raise GroqProblem(422, "Invalid chat ID.")
+
+    @app.exception_handler(ChatMemoryError)
+    async def bad_chat_memory(_: Request, exc: ChatMemoryError):
+        return JSONResponse({"error": {"message": exc.message}}, status_code=exc.status)
+
+    @app.get("/api/chat-memory/backend")
+    async def chat_storage():
+        return {"firebase": await asyncio.to_thread(firebase.read)}
+
+    @app.put("/api/chat-memory/backend")
+    async def set_chat_storage(request: Request):
+        require_local(request)
+        try:
+            config = FirebaseConfig.model_validate_json(
+                await bounded_body(request, 2048)
+            )
+        except ValidationError as exc:
+            raise GroqProblem(
+                422, "Enter only your Firebase Web app project ID, API key and app ID."
+            ) from exc
+        return {"firebase": await asyncio.to_thread(firebase.save, config)}
+
+    @app.delete("/api/chat-memory/backend", status_code=204)
+    async def remove_chat_storage(request: Request):
+        require_local(request)
+        firebase.path.unlink(missing_ok=True)
+        return Response(status_code=204)
+
+    def only_local_archive() -> None:
+        if firebase.path.is_file():
+            raise GroqProblem(
+                409, "Firebase is selected. Local archives are paused, not moved."
+            )
+
+    @app.post("/api/chat-memory/list")
+    async def list_archives(request: Request):
+        require_local(request)
+        only_local_archive()
+        return JSONResponse(
+            {"chats": await asyncio.to_thread(chat_memory.list)},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.post("/api/chat-memory/read/{archive_id}")
+    async def read_archive(archive_id: str, request: Request):
+        require_local(request)
+        only_local_archive()
+        check_archive_id(archive_id)
+        data = await asyncio.to_thread(chat_memory.read, archive_id)
+        if data is None:
+            raise GroqProblem(404, "This chat isn't saved on Umbrel.")
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    @app.put("/api/chat-memory/{archive_id}")
+    async def write_archive(archive_id: str, request: Request):
+        require_local(request)
+        only_local_archive()
+        check_archive_id(archive_id)
+        try:
+            data = ChatSnapshot.model_validate_json(await bounded_body(request, 300000))
+        except ValidationError as exc:
+            raise GroqProblem(
+                422, "Invalid saved chat. Check its length and try again."
+            ) from exc
+        result = await asyncio.to_thread(chat_memory.write, archive_id, data)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @app.delete("/api/chat-memory/{archive_id}/{revision}", status_code=204)
+    async def delete_archive(archive_id: str, revision: int, request: Request):
+        require_local(request)
+        only_local_archive()
+        check_archive_id(archive_id)
+        await asyncio.to_thread(chat_memory.delete, archive_id, revision)
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
     @app.post("/v1/chat/completions")
     async def chat(request: Request):
         require_local(request)
@@ -586,6 +691,13 @@ def create_app(
             )
         except ValidationError as exc:
             raise GroqProblem(422, "Invalid chat request.") from exc
+        if query.provider_session is not None and not hmac.compare_digest(
+            query.provider_session.encode(), provider_session(config).encode()
+        ):
+            raise GroqProblem(
+                409,
+                "AI provider settings changed. Reload before continuing this chat.",
+            )
         if (
             query.tools
             or not 1 <= len(query.messages) <= 100

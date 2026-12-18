@@ -1,7 +1,7 @@
 export type Provider = 'groq' | 'openai' | 'gemini' | 'openrouter' | 'custom';
 export type ProviderSettings = {
   configured: boolean; provider: Provider; base_url: string; model: string;
-  stt: string; tts: string; voice: string;
+  stt: string; tts: string; voice: string; session?: string;
 };
 
 export const providers: Record<Provider, {

@@ -1,3 +1,4 @@
+import { autosaveChat, pinnedContext } from "../../lib/umbrel-chat-memory";
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Square, Paperclip, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -92,6 +93,7 @@ export function InputArea() {
 
   const umbrel = useUmbrelContext();
   const inVoiceCall = umbrel?.call.active ?? false;
+  const providerSession = umbrel?.provider.session;
   const recallMemory = umbrel?.recall ?? false;
   const prepareHome = umbrel?.home.prepare;
   const awaitingHomeConfirm = !!umbrel?.home.proposal;
@@ -222,7 +224,7 @@ export function InputArea() {
       content: m.content,
     }));
 
-    if (umbrelGroq) apiMessages.unshift({ role: 'system', content: 'Always answer in English.' });
+    if (umbrelGroq) apiMessages.unshift({ role: 'system', content: 'Always answer in English.' }, ...pinnedContext(convId));
 
     const assistantMsg: ChatMessage = {
       id: generateId(),
@@ -400,7 +402,7 @@ export function InputArea() {
         }
       } else {
       for await (const sseEvent of streamChat(
-        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens, ...(umbrelGroq ? { use_memory: recallMemory } : {}) },
+        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens, ...(umbrelGroq ? { use_memory: recallMemory, provider_session: providerSession } : {}) },
         controller.signal,
       )) {
         const eventName = sseEvent.event;
@@ -537,6 +539,7 @@ export function InputArea() {
         timerRef.current = null;
       }
       resetStream();
+      if (umbrelGroq) void autosaveChat(convId).catch((e: Error) => toast.error(e.message));
       useAppStore.getState().addLogEntry({
         timestamp: Date.now(), level: 'info', category: 'chat',
         message: `Response: ${accumulatedContent.length} chars`,
@@ -556,7 +559,7 @@ export function InputArea() {
   }, [
     input,
     inVoiceCall,
-    recallMemory,
+    recallMemory, providerSession,
     prepareHome,
     awaitingHomeConfirm,
     activeId,
