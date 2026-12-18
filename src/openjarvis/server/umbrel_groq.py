@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from openjarvis.server.models import ChatCompletionRequest
+from openjarvis.server.umbrel_home import HomeBridge, HomeError, Host
 from openjarvis.server.umbrel_memory import MemoryBank
 
 GROQ_URL = "https://api.groq.com/openai/v1/"
@@ -122,11 +123,13 @@ def create_app(
     root: Path | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     static: Path = STATIC,
+    home: HomeBridge | None = None,
 ) -> FastAPI:
     store = CredentialStore(
         root if root is not None else Path(os.environ["OPENJARVIS_GROQ_DATA"])
     )
     memory = MemoryBank(store.root)
+    home_bridge = home if home is not None else HomeBridge(store.root)
     voice_slots = asyncio.Semaphore(2)
     cached_key = ""
     cached_models: list[str] = []
@@ -283,6 +286,54 @@ def create_app(
                 for model in await list_models(store.read())
             ],
         }
+
+    @app.exception_handler(HomeError)
+    async def home_error(_: Request, exc: HomeError):
+        return JSONResponse({"error": {"message": exc.message}}, status_code=exc.status)
+
+    @app.get("/api/home/settings")
+    async def home_status():
+        return home_bridge.describe(home_bridge.read())
+
+    @app.put("/api/home/settings")
+    async def home_setup(request: Request):
+        require_local(request)
+        return await home_bridge.setup(await as_json(request))
+
+    @app.delete("/api/home/settings")
+    async def home_remove(request: Request):
+        require_local(request)
+        async with home_bridge.lock:
+            home_bridge.path.unlink(missing_ok=True)
+            home_bridge.pending.clear()
+        return home_bridge.describe(None)
+
+    @app.get("/api/home/entities")
+    async def home_entities():
+        config = home_bridge.required()
+        await home_bridge.verify(Host(**config["host"]), config["token"])
+        return {"lights": await home_bridge.entities(config)}
+
+    @app.put("/api/home/allowlist")
+    async def home_allowlist(request: Request):
+        require_local(request)
+        return await home_bridge.approve((await as_json(request)).get("ids"))
+
+    @app.post("/api/home/prepare")
+    async def home_prepare(request: Request):
+        require_local(request)
+        text = (await as_json(request, 24 * 1024)).get("text")
+        if not isinstance(text, str) or len(text) > 3500:
+            raise HomeError(422, "The command was unreadable.")
+        return home_bridge.plan(text)
+
+    @app.post("/api/home/confirm")
+    async def home_confirm(request: Request):
+        require_local(request)
+        proposal_id = (await as_json(request, 512)).get("id")
+        if not isinstance(proposal_id, str) or len(proposal_id) > 50:
+            raise HomeError(422, "No valid action to confirm.")
+        return await home_bridge.execute(proposal_id)
 
     @app.get("/api/memory")
     async def read_memory():

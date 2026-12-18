@@ -194,7 +194,7 @@ export function ChatArea() {
               {getGreeting()}
             </h2>
             <p className="text-sm text-center max-w-sm mb-6" style={{ color: 'var(--color-text-secondary)' }}>
-              {umbrelGroq ? 'Messages in this chat are sent to Groq for a reply.' : 'Ask anything. Your AI runs locally — private, fast, and always available.'}
+              {umbrelGroq ? 'Chat replies use Groq. Home Assistant light control runs on your home network.' : 'Ask anything. Your AI runs locally — private, fast, and always available.'}
             </p>
 
             {/* Quick action hints */}

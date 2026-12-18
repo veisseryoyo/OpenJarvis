@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { useHomeAssistant } from './umbrel-home';
 import type { Language, Phase } from './umbrel-voice';
 
 export type UmbrelAppContext = {
@@ -10,6 +11,7 @@ export type UmbrelAppContext = {
   setLanguage: (mode: Language) => void;
   refresh: (configured: boolean) => Promise<void>;
   error: string;
+  home: ReturnType<typeof useHomeAssistant>;
   call: {
     active: boolean;
     phase: Phase;

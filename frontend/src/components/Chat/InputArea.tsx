@@ -12,6 +12,7 @@ import {
   resolveChatEngine,
 } from '../../lib/chat-telemetry';
 import { umbrelGroq } from '../../lib/umbrel-groq';
+import { HomeControl } from './HomeControl';
 import { GroqCallControls } from './GroqCallControls';
 import { useUmbrelContext } from '../../lib/umbrel-app-context';
 import { MicButton } from './MicButton';
@@ -92,6 +93,10 @@ export function InputArea() {
   const umbrel = useUmbrelContext();
   const inVoiceCall = umbrel?.call.active ?? false;
   const recallMemory = umbrel?.recall ?? false;
+  const prepareHome = umbrel?.home.prepare;
+  const awaitingHomeConfirm = !!umbrel?.home.proposal;
+  const homeConnected = !!umbrel?.home.status.connected;
+  const homeChecking = useRef(false);
   const activeId = useAppStore((s) => s.activeId);
   const selectedModel = useAppStore((s) => s.selectedModel);
   const streamState = useAppStore((s) => s.streamState);
@@ -180,7 +185,16 @@ export function InputArea() {
 
   const sendMessage = useCallback(async () => {
     const content = input.trim();
-    if (!content || streamState.isStreaming || inVoiceCall) return;
+    if (!content || streamState.isStreaming || inVoiceCall || awaitingHomeConfirm || homeChecking.current) return;
+    if (prepareHome) {
+      homeChecking.current = true;
+      try {
+        if (await prepareHome(content)) { setInput(''); return; }
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not check the command.');
+        return;
+      } finally { homeChecking.current = false; }
+    }
     if (!selectedModel) {
       toast.error(umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)');
       return;
@@ -541,6 +555,8 @@ export function InputArea() {
     input,
     inVoiceCall,
     recallMemory,
+    prepareHome,
+    awaitingHomeConfirm,
     activeId,
     selectedModel,
     streamState.isStreaming,
@@ -563,6 +579,7 @@ export function InputArea() {
 
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
+      {umbrelGroq && <HomeControl />}
       {umbrelGroq && <GroqCallControls />}
       {!umbrelGroq && <div className="mb-2 flex flex-col gap-1">
         <div className="flex items-center gap-2">
@@ -610,11 +627,11 @@ export function InputArea() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           aria-label="Message OpenJarvis"
-          placeholder={selectedModel ? 'Message OpenJarvis...' : umbrelGroq ? 'Choose a Groq model...' : 'Pick a model first (⌘K)...'}
+          placeholder={selectedModel || homeConnected ? 'Message OpenJarvis...' : umbrelGroq ? 'Choose a Groq model...' : 'Pick a model first (⌘K)...'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
-          disabled={streamState.isStreaming || modelLoading || inVoiceCall}
+          disabled={streamState.isStreaming || modelLoading || inVoiceCall || awaitingHomeConfirm}
         />
         {isCurrentChatStreaming ? (
           <button
@@ -635,8 +652,8 @@ export function InputArea() {
             />}
             <button
               onClick={sendMessage}
-              disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel || inVoiceCall}
-              title={selectedModel ? 'Send message' : umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)'}
+              disabled={streamState.isStreaming || !input.trim() || modelLoading || (!selectedModel && !homeConnected) || inVoiceCall || awaitingHomeConfirm}
+              title={selectedModel || homeConnected ? 'Send message' : umbrelGroq ? 'Choose a Groq model' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
                 background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',

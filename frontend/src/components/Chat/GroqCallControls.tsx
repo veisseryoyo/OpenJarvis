@@ -33,7 +33,7 @@ export function GroqCallControls() {
         </> : !configured && !checking ? (
           <button type="button" className={buttonClass} style={buttonStyle} onClick={() => navigate('/settings')}><Settings2 size={14} /> Set up Groq</button>
         ) : (
-          <button type="button" className={buttonClass} style={{ ...buttonStyle, color: 'var(--color-accent)' }} disabled={!selected || checking || isStreaming} onClick={() => void call.start()}><Phone size={14} /> Start call</button>
+          <button type="button" className={buttonClass} style={{ ...buttonStyle, color: 'var(--color-accent)' }} disabled={!selected || checking || isStreaming || !!context.home.proposal} onClick={() => void call.start()}><Phone size={14} /> Start call</button>
         )}
       </div>
       {call.phase === 'listening' && <p className="mt-1 text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Speak, then pause to send your turn.</p>}

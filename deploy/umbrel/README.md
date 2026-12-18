@@ -24,3 +24,9 @@ docker build -f deploy/umbrel/Dockerfile -t openjarvis-groq-test .
 ```
 
 The runtime does not publish a host port directly and uses no privileged account or host mounts.
+
+## Optional Home Assistant lights
+
+Use **Settings → Home Assistant**. The Home Assistant owner creates a dedicated, local-only, **non-admin** user and creates a long-lived access token in that user's Security profile. Standard Home Assistant user tokens are not limited to individual entities, so keep the token private. The app verifies the token belongs to a non-admin user, stores it on Umbrel and keeps its own allowlist of approved individual lights. Never put that token in chat or the repo. HTTPS is preferred. Plain HTTP is available only with an explicit warning: the token can be observed on the LAN when the HA endpoint uses HTTP.
+
+Use a private IPv4 address or a reachable `.local` address for Home Assistant. The app does not scan the network. **Connect and find lights** shows lights readable by the dedicated user. Pick and save the ones you want to use. Try `turn on kitchen lamp` or `תכבה את מנורת המטבח` using an exact approved name, then confirm the one light on screen. Voice uses Groq for transcription, including any device names you speak. The light match, confirmation, and command go through the local Umbrel app to Home Assistant, not Groq. The HA token and full device list are never sent to Groq. Locks, doors, cameras, switches, scenes and light groups are not supported. Anyone signed in to this Umbrel app may confirm changes to approved lights.

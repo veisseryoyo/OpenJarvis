@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Brain, Key, Monitor, Moon, Sun } from 'lucide-react';
+import { UmbrelHomeSettings } from './UmbrelHomeSettings';
 import { Section, SettingRow } from './SettingsPage';
 import { useUmbrelContext } from '../lib/umbrel-app-context';
 import { consoleFetch, type Language, type Note } from '../lib/umbrel-voice';
@@ -88,6 +89,7 @@ export function UmbrelSettings() {
         </SettingRow>
         <p className="mt-3 text-xs" style={descriptionColor}>Groq speaks English and Saudi Arabic. For Hebrew, an installed offline voice can read replies; otherwise they appear as text.</p>
       </Section>
+      <UmbrelHomeSettings />
       <Section title="Memory">
         <SettingRow label="Saved notes" description="Stored on Umbrel, separate from the temporary chat transcript">
           <Link className={buttonClass} style={fieldStyle} to="/memory"><Brain size={13} /> Manage</Link>

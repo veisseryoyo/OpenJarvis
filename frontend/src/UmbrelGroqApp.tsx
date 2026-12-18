@@ -6,6 +6,7 @@ import { ChatPage } from './pages/ChatPage';
 import { UmbrelSettings, UmbrelMemory } from './pages/UmbrelSections';
 import { generateId, useAppStore } from './lib/store';
 import { UmbrelContext } from './lib/umbrel-app-context';
+import { useHomeAssistant } from './lib/umbrel-home';
 import { consoleFetch, useJarvisCall, type Language } from './lib/umbrel-voice';
 import type { ModelInfo } from './types';
 
@@ -21,6 +22,10 @@ export default function UmbrelGroqApp() {
   const activeId = useAppStore((state) => state.activeId);
   const callConversation = useRef<string | null>(null);
   const location = useLocation();
+  const home = useHomeAssistant();
+  const prepareHome = home.prepare;
+  const cancelHome = home.cancel;
+  useEffect(() => { if (location.pathname !== '/') cancelHome(); }, [location.pathname, cancelHome]);
 
   const refresh = useCallback(async (ready: boolean) => {
     const store = useAppStore.getState();
@@ -58,6 +63,7 @@ export default function UmbrelGroqApp() {
   }, [refresh]);
 
   const reply = useCallback(async (prompt: string, signal: AbortSignal) => {
+    if (await prepareHome(prompt, signal)) return '';
     const store = useAppStore.getState();
     if (!model) throw new Error('No Groq model is selected.');
     const conversation = store.activeId || store.createConversation(model);
@@ -78,9 +84,9 @@ export default function UmbrelGroqApp() {
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     store.addMessage(conversation, { id: generateId(), role: 'assistant', content: answer.trim(), timestamp: Date.now() });
     return answer.trim();
-  }, [model, recall]);
+  }, [model, recall, prepareHome]);
 
-  const canCall = configured && !!model && !isStreaming && location.pathname === '/';
+  const canCall = configured && !!model && !isStreaming && !home.proposal && location.pathname === '/';
   const call = useJarvisCall(canCall, language, reply);
   const { active, end } = call;
   useEffect(() => {
@@ -92,7 +98,7 @@ export default function UmbrelGroqApp() {
   }, [call.start]);
 
   return (
-    <UmbrelContext value={{ configured, checking, recall, setRecall, language, setLanguage, refresh, error, call: { ...call, start } }}>
+    <UmbrelContext value={{ configured, checking, recall, setRecall, language, setLanguage, refresh, error, home, call: { ...call, start } }}>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<ChatPage />} />
