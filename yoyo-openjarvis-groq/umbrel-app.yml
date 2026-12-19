@@ -2,7 +2,7 @@ manifestVersion: '2.0.0'
 id: 'yoyo-openjarvis-groq'
 name: OpenJarvis
 category: ai
-version: '0.6.1'
+version: '0.6.2'
 tagline: Choose your AI provider and talk with Jarvis
 summary: The original OpenJarvis interface with English voice and local notes.
 description: >-
@@ -12,12 +12,12 @@ description: >-
   Fish Audio to read replies aloud. Save notes on Umbrel and optionally control
   approved Home Assistant lights after confirmation. This app is separate from
   OpenJarvis Voice and does not download local models.
-releaseNotes: Automatically saves new chats with per-chat pause, and remembers Firebase sign-in on this browser.
+releaseNotes: Shows specific Firebase sign-in and storage errors, with a database retry that keeps your sign-in.
 requiresHttps: true
 port: 8198
 path: ''
 dependencies: []
-icon: https://raw.githubusercontent.com/veisseryoyo/OpenJarvis/6536a4cd30cb6462e373fdbeca8391d20335c284/frontend/public/pwa-512x512.png
+icon: https://raw.githubusercontent.com/veisseryoyo/OpenJarvis/975e7882b12f28fa6da3d2b570bba579472b240c/frontend/public/pwa-512x512.png
 gallery: []
 website: https://open-jarvis.github.io/OpenJarvis/
 support: https://github.com/veisseryoyo/OpenJarvis

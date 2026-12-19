@@ -56,4 +56,13 @@ service cloud.firestore {
 5. Save and delete a harmless test note before storing a real chat. On another trusted device that can already open this Umbrel app, sign into the same Firebase project to view the same archives. If the NAS is rebuilt, enter the same project configuration and sign in as the same UID. Jarvis still needs a working Umbrel deployment to open the UI; this is cloud storage, not a cloud-hosted Jarvis server. It does not recover any old chats that were never saved there.
 6. Use **Settings → Chat memory storage → Use Umbrel storage instead** to disconnect the app. This doesn't delete Firebase data or copy it back. To remove cloud data, delete the saved chats while signed in to that project, before switching. Pause does not delete an old copy; it also does not backfill paused turns when you resume. use **Delete saved history** or delete the saved chat.
 
+## If Firebase shows an error
+
+- **Sign-in method disabled:** enable Email/Password in Authentication for the project. Google sign-in and Email Link do not replace it here.
+- **Credentials rejected:** look up the account in Authentication → Users and use that user's Firebase password. The sign-in service may not say whether it was the account or the password that did not match.
+- **Web app or API key:** compare all three values to one Web app in Firebase Project settings and check its key restrictions.
+- **Browser storage:** open trusted Umbrel HTTPS in a regular browser tab that allows local site storage.
+- **Database access denied / Default database:** if sign-in worked, check the owner UID in published Firestore rules and the `(default)` database in that project. The app does not send App Check tokens. Use **Retry database connection** after fixing the database; do not retype the password. Never make the rules publicly writable.
+- **Network:** check internet and browser/DNS access to Firebase, then retry. Report only the error label if you need help. Do not share request details, passwords or session tokens.
+
 References: [Firestore](https://firebase.google.com/docs/firestore), [Email/password sign-in](https://firebase.google.com/docs/auth/web/password-auth), [Authentication persistence](https://firebase.google.com/docs/auth/web/auth-state-persistence), [Security rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [Quotas](https://firebase.google.com/docs/firestore/quotas).
