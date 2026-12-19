@@ -1,6 +1,7 @@
 import { getApps, initializeApp } from '@firebase/app';
 import { indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, setPersistence, signInWithEmailAndPassword, signOut } from '@firebase/auth';
 import { collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, runTransaction, startAfter } from '@firebase/firestore/lite';
+import { FirebaseConnectionError, firebaseIssue, type FirebaseStage } from './umbrel-firebase-errors';
 import type { FirebaseConfig, FirebaseBackend, Snapshot, Summary } from './umbrel-chat-memory';
 
 const expectedFields = (row: Snapshot) => {
@@ -26,16 +27,48 @@ export async function forgetFirebase(config: FirebaseConfig) {
   await signOut(auth);
 }
 
+async function checkBrowserStorage(): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open('openjarvis-firebase-site-check', 1);
+    } catch (error) { reject(error); return; }
+    const timeout = window.setTimeout(() => reject(new Error('Browser storage check timed out.')), 3500);
+    const finish = (error?: unknown) => { window.clearTimeout(timeout); if (error) reject(error); else resolve(); };
+    request.onupgradeneeded = () => request.result.createObjectStore('probe');
+    request.onerror = () => finish(request.error ?? new Error('Browser storage is unavailable.'));
+    request.onblocked = () => finish(new Error('Browser storage is blocked.'));
+    request.onsuccess = () => {
+      const db = request.result;
+      try {
+        const transaction = db.transaction('probe', 'readwrite');
+        const store = transaction.objectStore('probe');
+        store.put(1, 'probe'); store.delete('probe');
+        transaction.oncomplete = () => { db.close(); finish(); };
+        transaction.onabort = () => { db.close(); finish(transaction.error ?? new Error('Browser storage write failed.')); };
+      } catch (error) { db.close(); finish(error); }
+    };
+  });
+}
+
 export async function openFirebase(config: FirebaseConfig, credentials?: { email: string; password: string }): Promise<FirebaseBackend | null> {
-  const { app, auth } = firebaseSession(config);
+  let stage: FirebaseStage = 'browser';
+  let signedIn = false;
   try {
+    await checkBrowserStorage();
+    stage = 'sign-in';
+    const { app, auth } = firebaseSession(config);
     await auth.authStateReady();
     if (credentials) {
+      stage = 'browser';
       await setPersistence(auth, indexedDBLocalPersistence);
+      stage = 'sign-in';
       await signInWithEmailAndPassword(auth, credentials.email, credentials.password);
     }
     const user = auth.currentUser;
     if (!user) return null;
+    signedIn = true;
+    stage = 'database';
     const db = getFirestore(app);
     const archives = collection(db, 'openjarvis', user.uid, 'chats');
     const header = (id: string) => doc(archives, id);
@@ -84,7 +117,7 @@ export async function openFirebase(config: FirebaseConfig, credentials?: { email
     // Verify the project, database and rules before reporting a connection.
     await getDocs(query(archives, limit(1)));
     return backend;
-  } catch {
-    throw new Error('Could not connect to Firebase. Check your owner sign-in, Web app config, Firestore database, and security rules. Use a browser that allows local site storage.');
+  } catch (error) {
+    throw new FirebaseConnectionError(firebaseIssue(error, stage, signedIn));
   }
 }

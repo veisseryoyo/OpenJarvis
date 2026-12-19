@@ -6,7 +6,7 @@ import { Section } from './SettingsPage';
 import { chatMemoryButton as button, chatMemoryMuted as muted, chatMemoryStyle as field } from './UmbrelChatStorageSettings';
 
 export function UmbrelSavedChats() {
-  const { ready, config, cloud, restoring } = useChatMemory();
+  const { ready, config, cloud, restoring, firebaseIssue } = useChatMemory();
   const streaming = useAppStore((s) => s.streamState.isStreaming);
   const [chats, setChats] = useState<Summary[]>([]);
   const [view, setView] = useState<Snapshot | null>(null);
@@ -38,7 +38,7 @@ export function UmbrelSavedChats() {
   };
   return <Section title="Saved chats">
     <p className="text-xs" style={muted}>Saved in {destination}. New chats save completed turns automatically unless paused. Opening a chat here never sends its contents to an AI provider.</p>
-    {ready && config && !cloud && !restoring && <p className="mt-2 text-sm">Sign in to Firebase in <Link className="underline" to="/settings">Settings</Link> to see your saved chats.</p>}
+    {ready && config && !cloud && !restoring && <p className="mt-2 text-sm">{firebaseIssue?.signedIn ? 'Firebase is signed in, but the database is unavailable. Retry from ' : 'Sign in to Firebase in '}<Link className="underline" to="/settings">Settings</Link>{firebaseIssue?.signedIn ? '.' : ' to see your saved chats.'}</p>}
     {canRead && !chats.length && <p className="mt-2 text-sm">No saved chats yet.</p>}
     {canRead && <ul aria-label="Saved chat list" className="mt-2 space-y-2">{chats.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-2 py-1">
       <span className="text-sm min-w-0 break-words">{item.title}</span><span className="text-xs" style={muted}>{item.pin_count} pinned {item.pin_count === 1 ? 'note' : 'notes'}{item.saved_history ? `, ${item.message_count} messages` : ', no transcript'}</span>

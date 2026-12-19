@@ -1,3 +1,4 @@
+import { FirebaseConnectionError, firebaseIssue, type FirebaseIssue } from './umbrel-firebase-errors';
 import { create } from 'zustand';
 import type { ChatMessage } from '../types';
 import { useAppStore } from './store';
@@ -29,7 +30,7 @@ type ArchiveState = {
   loadError: string;
   cloud: FirebaseBackend | null;
   restoring: boolean;
-  firebaseError: string;
+  firebaseIssue: FirebaseIssue | null;
   rows: Record<string, Snapshot>;
   usePins: string | null;
   autosave: Record<string, boolean>;
@@ -37,20 +38,20 @@ type ArchiveState = {
   saving: Record<string, boolean>;
   saveErrors: Record<string, string>;
 };
-export const useChatMemory = create<ArchiveState>(() => ({ config: null, ready: false, loadError: '', cloud: null, restoring: false, firebaseError: '', rows: {}, usePins: null, autosave: {}, restored: {}, saving: {}, saveErrors: {} }));
+export const useChatMemory = create<ArchiveState>(() => ({ config: null, ready: false, loadError: '', cloud: null, restoring: false, firebaseIssue: null, rows: {}, usePins: null, autosave: {}, restored: {}, saving: {}, saveErrors: {} }));
 
 let unwatchCloud: (() => void) | null = null;
 
 function disconnectCloud() {
   unwatchCloud?.(); unwatchCloud = null;
   const { cloud, restored } = useChatMemory.getState();
-  useChatMemory.setState({ cloud: null, rows: {}, usePins: null, restored: {}, firebaseError: '' });
+  useChatMemory.setState({ cloud: null, rows: {}, usePins: null, restored: {}, firebaseIssue: null });
   useAppStore.getState().dropRestoredUmbrelChats(Object.keys(restored));
   return cloud;
 }
 function acceptCloud(cloud: FirebaseBackend) {
   unwatchCloud?.();
-  useChatMemory.setState({ cloud, rows: {}, usePins: null, firebaseError: '' });
+  useChatMemory.setState({ cloud, rows: {}, usePins: null, firebaseIssue: null });
   unwatchCloud = cloud.onSignOut(() => { if (useChatMemory.getState().cloud === cloud) disconnectCloud(); });
 }
 export async function loadChatMemoryConfig(signal?: AbortSignal) {
@@ -59,14 +60,14 @@ export async function loadChatMemoryConfig(signal?: AbortSignal) {
     if (signal?.aborted) return;
     const config = data.firebase;
     const restore = !!config && location.protocol === 'https:';
-    useChatMemory.setState({ config, ready: true, loadError: '', restoring: restore, firebaseError: '' });
+    useChatMemory.setState({ config, ready: true, loadError: '', restoring: restore, firebaseIssue: null });
     if (!config || !restore) return;
     try {
       const { openFirebase } = await import('./umbrel-firebase');
       const cloud = await openFirebase(config);
       if (!signal?.aborted && cloud) acceptCloud(cloud);
     } catch (e) {
-      if (!signal?.aborted) useChatMemory.setState({ firebaseError: e instanceof Error ? e.message : 'Could not restore Firebase sign-in.' });
+      if (!signal?.aborted) useChatMemory.setState({ firebaseIssue: e instanceof FirebaseConnectionError ? e.issue : firebaseIssue(e, 'sign-in') });
     } finally {
       if (!signal?.aborted) useChatMemory.setState({ restoring: false });
     }
@@ -82,12 +83,18 @@ export async function updateFirebase(config: FirebaseConfig | null) {
   // The fresh page loads a CSP matched to the selected backend.
   location.reload();
 }
-export async function loginFirebase(config: FirebaseConfig, email: string, password: string) {
-  const { openFirebase } = await import('./umbrel-firebase');
-  const cloud = await openFirebase(config, { email, password });
-  if (!cloud) throw new Error('Firebase did not sign in. Check your account.');
-  acceptCloud(cloud);
+async function connectFirebase(config: FirebaseConfig, credentials?: { email: string; password: string }) {
+  try {
+    const { openFirebase } = await import('./umbrel-firebase');
+    const cloud = await openFirebase(config, credentials);
+    if (cloud) acceptCloud(cloud);
+    else useChatMemory.setState({ firebaseIssue: credentials ? firebaseIssue(null, 'sign-in') : null });
+  } catch (e) {
+    useChatMemory.setState({ firebaseIssue: e instanceof FirebaseConnectionError ? e.issue : firebaseIssue(e, 'sign-in') });
+  }
 }
+export const loginFirebase = (config: FirebaseConfig, email: string, password: string) => connectFirebase(config, { email, password });
+export const retryFirebase = (config: FirebaseConfig) => connectFirebase(config);
 export async function logoutFirebase() {
   const { cloud, config } = useChatMemory.getState();
   if (cloud) await cloud.signOut();
@@ -96,9 +103,9 @@ export async function logoutFirebase() {
 }
 
 function selectedBackend() {
-  const { config, cloud, ready } = useChatMemory.getState();
+  const { config, cloud, ready, firebaseIssue } = useChatMemory.getState();
   if (!ready) throw new Error('Chat storage has not loaded. Try reloading the app.');
-  if (config && !cloud) throw new Error('Sign in to your Firebase project in Settings to use saved chats.');
+  if (config && !cloud) throw new Error(firebaseIssue?.signedIn ? 'Firebase signed in, but chat storage is unavailable. Retry in Settings.' : 'Sign in to your Firebase project in Settings to use saved chats.');
   return config ? cloud! : local;
 }
 async function checkedBackend() {

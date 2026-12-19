@@ -10,7 +10,7 @@ export function UmbrelChatMemory() {
   const live = useAppStore((s) => s.streamState.isStreaming);
   const app = useUmbrelContext();
   const [open, setOpen] = useState(false);
-  const { ready, config, cloud, loadError, restoring, autosave, saving, saveErrors } = useChatMemory();
+  const { ready, config, cloud, loadError, restoring, firebaseIssue, autosave, saving, saveErrors } = useChatMemory();
   if (!app) return null;
   const destination = config ? 'Firebase' : 'Umbrel';
   const paused = !!active && autosave[active] === false;
@@ -22,7 +22,7 @@ export function UmbrelChatMemory() {
     : loadError ? 'Chat storage unavailable'
     : !ready ? 'Checking chat storage…'
     : restoring ? 'Restoring Firebase sign-in…'
-    : config && !cloud ? 'History off: sign in to Firebase'
+    : config && !cloud ? firebaseIssue?.signedIn ? 'History off: Firebase database unavailable' : 'History off: sign in to Firebase'
     : pending ? `Saving to ${destination}…`
     : `History saves to ${destination}`;
   return <div className="w-full max-w-[var(--chat-max-width)] mx-auto px-4 flex flex-col items-end shrink-0 mb-1">
@@ -34,7 +34,7 @@ export function UmbrelChatMemory() {
   </div>;
 }
 function ArchiveControls({ active, locked, callActive, secure }: { active: string | null; locked: boolean; callActive: boolean; secure: boolean }) {
-  const { ready, config, cloud, usePins, autosave, rows, loadError, saveErrors } = useChatMemory();
+  const { ready, config, cloud, usePins, autosave, rows, loadError, saveErrors, firebaseIssue } = useChatMemory();
   const row = (active && rows[active]) || null;
   const [pin, setPin] = useState('');
   const [title, setTitle] = useState('');
@@ -77,7 +77,7 @@ function ArchiveControls({ active, locked, callActive, secure }: { active: strin
     {callActive && <p style={muted}>No history is written while the call is active.</p>}
     {!secure && <p role="alert">Open this app over trusted HTTPS to save chat history.</p>}
     {!!loadError && <p role="alert">Chat storage could not load: {loadError}</p>}
-    {missing && config && <p style={muted}>Sign in to Firebase in Settings. This chat is not saved locally.</p>}
+    {missing && config && <p style={muted}>{firebaseIssue?.signedIn ? 'Firebase is signed in but its database is unavailable. Check Settings.' : 'Sign in to Firebase in Settings.'} This chat is not saved locally.</p>}
     <div className="flex flex-wrap gap-2 items-center">
       <button type="button" className={button} style={field} disabled={locked || busy} onClick={() => {
         const app = useAppStore.getState();
