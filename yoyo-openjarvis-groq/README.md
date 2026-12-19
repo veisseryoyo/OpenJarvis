@@ -15,7 +15,7 @@ Only OpenRouter's `openrouter/free` router or `:free` chat model IDs are availab
 
 ## Memory and privacy
 
-The selected chat provider receives chat and, when configured, microphone recordings or reply text for voice. If Fish Audio is enabled, it receives just the text it is asked to speak. Provider keys and manually saved notes stay in the app's Umbrel volume. The browser does not persist chat, audio, transcripts or API keys. [Optional chat memory](SETUP.md) saves only pinned notes or explicitly enabled text transcripts to Umbrel or an owner-configured Firebase project. Switching providers clears the current browser session. **Recall** is opt-in each time and sends up to three matching notes to the selected chat provider on later turns. **Forget** deletes a note from Umbrel, not any copy already sent to a provider. Removing a key from Settings does not revoke it with the provider.
+The selected chat provider receives chat and, when configured, microphone recordings or reply text for voice. If Fish Audio is enabled, it receives just the text it is asked to speak. Provider keys and manually saved notes stay in the app's Umbrel volume. The browser does not persist chat, audio, transcripts or API keys. [Chat memory](SETUP.md) automatically saves completed text turns to Umbrel or a signed-in Firebase project unless you pause it. Voice transcripts save after the call ends; audio is never retained. Switching providers clears the current browser session. **Recall** is opt-in each time and sends up to three matching notes to the selected chat provider on later turns. **Forget** deletes a note from Umbrel, not any copy already sent to a provider. Removing a key from Settings does not revoke it with the provider.
 
 ## Optional Home Assistant lights
 
