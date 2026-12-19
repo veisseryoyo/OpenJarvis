@@ -1,4 +1,4 @@
-import { autosaveChat, pinnedContext } from "../../lib/umbrel-chat-memory";
+import { beginHistoryTurn, pinnedContext, saveHistoryTurns, snapshotMessages } from "../../lib/umbrel-chat-memory";
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Send, Square, Paperclip, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -215,6 +215,7 @@ export function InputArea() {
       content,
       timestamp: Date.now(),
     };
+    const historySave = umbrelGroq ? beginHistoryTurn(convId) : null;
     addMessage(convId, userMsg);
 
     // Build API messages before adding assistant placeholder
@@ -246,6 +247,7 @@ export function InputArea() {
     abortRef.current = controller;
 
     let accumulatedContent = '';
+    let completed = true;
     let usage: TokenUsage | undefined;
     let complexity: { score: number; tier: string; suggested_max_tokens: number } | undefined;
     let audioMeta: { url: string } | undefined;
@@ -481,6 +483,7 @@ export function InputArea() {
       }
       }
     } catch (err: any) {
+      completed = false;
       if (err.name === 'AbortError') {
         // User cancelled or model switch — keep whatever was accumulated
         if (!accumulatedContent) accumulatedContent = '(Generation stopped)';
@@ -498,6 +501,7 @@ export function InputArea() {
       useAppStore.getState().setLiveEnergy(null);
     } finally {
       if (!accumulatedContent) {
+        completed = false;
         accumulatedContent = 'No response was generated. Please try again.';
       }
       const totalMs = Date.now() - startTime;
@@ -539,7 +543,7 @@ export function InputArea() {
         timerRef.current = null;
       }
       resetStream();
-      if (umbrelGroq) void autosaveChat(convId).catch((e: Error) => toast.error(e.message));
+      if (historySave && completed && !controller.signal.aborted) void saveHistoryTurns([{ stamp: historySave, messages: snapshotMessages([userMsg, { ...assistantMsg, content: accumulatedContent }]) }]);
       useAppStore.getState().addLogEntry({
         timestamp: Date.now(), level: 'info', category: 'chat',
         message: `Response: ${accumulatedContent.length} chars`,

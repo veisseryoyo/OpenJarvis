@@ -1,3 +1,4 @@
+import { useChatMemory } from "../../lib/umbrel-chat-memory";
 import { AudioLines, Phone, PhoneOff, Settings2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useUmbrelContext } from '../../lib/umbrel-app-context';
@@ -18,6 +19,7 @@ export function GroqCallControls() {
   const context = useUmbrelContext();
   const selected = useAppStore((s) => s.selectedModel);
   const isStreaming = useAppStore((s) => s.streamState.isStreaming);
+  const savingHistory = useChatMemory((s) => Object.values(s.saving).some(Boolean));
   if (!context) return null;
   const { call, checking, configured, error } = context;
   const detail = call.active ? labels[call.phase] : checking ? 'Checking connection…' : configured ? (context.provider.stt ? 'Voice call' : 'Microphone unavailable with this provider') : 'Set up a provider to use voice';
@@ -33,7 +35,7 @@ export function GroqCallControls() {
         </> : !configured && !checking ? (
           <button type="button" className={buttonClass} style={buttonStyle} onClick={() => navigate('/settings')}><Settings2 size={14} /> Set up AI provider</button>
         ) : (
-          <button type="button" className={buttonClass} style={{ ...buttonStyle, color: 'var(--color-accent)' }} disabled={!selected || checking || isStreaming || !context.provider.stt || !!context.home.proposal} onClick={() => void call.start()}><Phone size={14} /> Start call</button>
+          <button type="button" className={buttonClass} style={{ ...buttonStyle, color: 'var(--color-accent)' }} disabled={!selected || checking || isStreaming || savingHistory || !context.provider.stt || !!context.home.proposal} onClick={() => void call.start()}><Phone size={14} /> Start call</button>
         )}
       </div>
       {call.phase === 'listening' && <p className="mt-1 text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Speak, then pause to send your turn.</p>}

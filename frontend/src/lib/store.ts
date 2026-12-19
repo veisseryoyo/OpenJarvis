@@ -195,6 +195,7 @@ interface AppState {
   importOverlayConversation: () => Promise<void>;
   createConversation: (model?: string) => string;
   selectConversation: (id: string) => void;
+  dropRestoredUmbrelChats: (ids: string[]) => void;
   restoreUmbrelChat: (id: string, title: string, messages: ChatMessage[]) => void;
   deleteConversation: (id: string) => void;
   loadMessages: (conversationId: string | null) => void;
@@ -377,6 +378,15 @@ export const useAppStore = create<AppState>((set, get) => {
         messages: [],
       });
       return conv.id;
+    },
+
+    dropRestoredUmbrelChats: (ids) => {
+      if (!umbrelGroq || !ids.length) return;
+      const state = loadConversations();
+      for (const id of ids) delete state.conversations[id];
+      if (state.activeId && ids.includes(state.activeId)) state.activeId = null;
+      saveConversations(state);
+      set({ conversations: Object.values(state.conversations).sort((a, b) => b.updatedAt - a.updatedAt), activeId: state.activeId, messages: state.activeId ? state.conversations[state.activeId]?.messages ?? [] : [] });
     },
 
     restoreUmbrelChat: (id, title, messages) => {

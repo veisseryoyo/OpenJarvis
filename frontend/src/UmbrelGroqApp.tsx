@@ -1,6 +1,6 @@
 import { streamChat } from "./lib/sse";
 import { toast } from "sonner";
-import { autosaveChat, clearChatMemoryConsent, loadChatMemoryConfig, pinnedContext } from "./lib/umbrel-chat-memory";
+import { beginHistoryTurn, clearChatMemoryConsent, loadChatMemoryConfig, pinnedContext, saveHistoryTurns, snapshotMessages, useChatMemory, type PendingTurn } from "./lib/umbrel-chat-memory";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
@@ -12,7 +12,7 @@ import { UmbrelContext } from './lib/umbrel-app-context';
 import { useHomeAssistant } from './lib/umbrel-home';
 import { consoleFetch, firstSpeakableSentence, useJarvisCall } from './lib/umbrel-voice';
 import { defaults, type ProviderSettings } from './lib/umbrel-providers';
-import type { ModelInfo } from './types';
+import type { ChatMessage, ModelInfo } from './types';
 
 export default function UmbrelGroqApp() {
   const [provider, setProvider] = useState(defaults);
@@ -27,7 +27,9 @@ export default function UmbrelGroqApp() {
   const theme = useAppStore((state) => state.settings.theme);
   const isStreaming = useAppStore((state) => state.streamState.isStreaming);
   const activeId = useAppStore((state) => state.activeId);
+  const historyBusy = useChatMemory((state) => Object.values(state.saving).some(Boolean));
   const callConversation = useRef<string | null>(null);
+  const completedCallTurns = useRef<PendingTurn[]>([]);
   const location = useLocation();
   const home = useHomeAssistant();
   const prepareHome = home.prepare;
@@ -88,7 +90,9 @@ export default function UmbrelGroqApp() {
     callConversation.current = conversation;
     const history = useAppStore.getState().messages.filter((line) => line.content.trim()).slice(-18)
       .map(({ role, content }) => ({ role, content }));
-    store.addMessage(conversation, { id: generateId(), role: 'user', content: prompt, timestamp: Date.now() });
+    const stamp = beginHistoryTurn(conversation);
+    const userMessage: ChatMessage = { id: generateId(), role: 'user', content: prompt, timestamp: Date.now() };
+    store.addMessage(conversation, userMessage);
     const request = {
       model,
       messages: [{ role: 'system', content: 'You are Jarvis, a calm and practical voice assistant. Always respond in English. Use short sentences, no markdown.' }, ...pinnedContext(conversation), ...history, { role: 'user', content: prompt }],
@@ -122,15 +126,22 @@ export default function UmbrelGroqApp() {
     }
     if (typeof answer !== 'string' || !answer.trim()) throw new Error('The AI provider did not return a reply.');
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (earlySpeech) store.updateLastAssistant(conversation, answer.trim());
-    else store.addMessage(conversation, { id: generateId(), role: 'assistant', content: answer.trim(), timestamp: Date.now() });
-    void autosaveChat(conversation).catch((e: Error) => toast.error(e.message));
+    const assistant: ChatMessage = { id: generateId(), role: 'assistant', content: answer.trim(), timestamp: Date.now() };
+    if (earlySpeech) store.updateLastAssistant(conversation, assistant.content);
+    else store.addMessage(conversation, assistant);
+    if (stamp) completedCallTurns.current.push({ stamp, messages: snapshotMessages([userMessage, assistant]) });
     return answer.trim();
   }, [model, recall, prepareHome, provider.session]);
 
-  const canCall = configured && !!model && !!provider.stt && !isStreaming && !home.proposal && location.pathname === '/';
+  const canCall = configured && !!model && !!provider.stt && !isStreaming && !historyBusy && !home.proposal && location.pathname === '/';
   const call = useJarvisCall(canCall, 'en', reply, !!provider.tts || fishEnabled, fastCalls);
   const { active, end } = call;
+  useEffect(() => {
+    if (active || !completedCallTurns.current.length) return;
+    const turns = completedCallTurns.current;
+    completedCallTurns.current = [];
+    void saveHistoryTurns(turns);
+  }, [active]);
   useEffect(() => {
     if (active && callConversation.current && activeId && callConversation.current !== activeId) end();
   }, [active, activeId, end]);

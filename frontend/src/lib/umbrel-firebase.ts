@@ -1,5 +1,5 @@
-import { deleteApp, initializeApp } from '@firebase/app';
-import { initializeAuth, inMemoryPersistence, signInWithEmailAndPassword, signOut } from '@firebase/auth';
+import { getApps, initializeApp } from '@firebase/app';
+import { indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, setPersistence, signInWithEmailAndPassword, signOut } from '@firebase/auth';
 import { collection, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, runTransaction, startAfter } from '@firebase/firestore/lite';
 import type { FirebaseConfig, FirebaseBackend, Snapshot, Summary } from './umbrel-chat-memory';
 
@@ -13,11 +13,29 @@ const expectedFields = (row: Snapshot) => {
   return payload;
 };
 
-export async function openFirebase(config: FirebaseConfig, email: string, password: string): Promise<FirebaseBackend> {
-  const app = initializeApp(config, `openjarvis-chat-${crypto.randomUUID()}`);
-  const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+function firebaseSession(config: FirebaseConfig) {
+  const name = `openjarvis-chat-${config.projectId}-${config.appId}`;
+  const app = getApps().find((item) => item.name === name) ?? initializeApp(config, name);
+  const auth = initializeAuth(app, { persistence: indexedDBLocalPersistence });
+  return { app, auth };
+}
+
+export async function forgetFirebase(config: FirebaseConfig) {
+  const { auth } = firebaseSession(config);
+  await auth.authStateReady();
+  await signOut(auth);
+}
+
+export async function openFirebase(config: FirebaseConfig, credentials?: { email: string; password: string }): Promise<FirebaseBackend | null> {
+  const { app, auth } = firebaseSession(config);
   try {
-    const { user } = await signInWithEmailAndPassword(auth, email, password);
+    await auth.authStateReady();
+    if (credentials) {
+      await setPersistence(auth, indexedDBLocalPersistence);
+      await signInWithEmailAndPassword(auth, credentials.email, credentials.password);
+    }
+    const user = auth.currentUser;
+    if (!user) return null;
     const db = getFirestore(app);
     const archives = collection(db, 'openjarvis', user.uid, 'chats');
     const header = (id: string) => doc(archives, id);
@@ -60,13 +78,13 @@ export async function openFirebase(config: FirebaseConfig, email: string, passwo
         if (current.data().revision !== revision) throw new Error('This saved chat changed. Open it again before deleting.');
         transaction.delete(body(id)); transaction.delete(header(id));
       }),
-      signOut: async () => { try { await signOut(auth); } finally { await deleteApp(app); } },
+      signOut: () => signOut(auth),
+      onSignOut: (callback) => onAuthStateChanged(auth, (ready) => { if (ready?.uid !== user.uid) callback(); }),
     };
     // Verify the project, database and rules before reporting a connection.
     await getDocs(query(archives, limit(1)));
     return backend;
   } catch {
-    await deleteApp(app).catch(() => {});
-    throw new Error('Could not connect to Firebase. Check your owner sign-in, Web app config, Firestore database, and security rules.');
+    throw new Error('Could not connect to Firebase. Check your owner sign-in, Web app config, Firestore database, and security rules. Use a browser that allows local site storage.');
   }
 }
